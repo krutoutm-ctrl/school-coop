@@ -1,6 +1,6 @@
 // Service worker: keeps the app usable with no internet.
-const CACHE = 'coopone-v1';
-const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './fonts/THSarabunNew.ttf', './fonts/THSarabunNew-Bold.ttf'];
+const CACHE = 'coopone-v2';
+const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './fonts/THSarabunNew.ttf', './fonts/THSarabunNew-Bold.ttf', './fonts/PlexThai-thai-400.woff2', './fonts/PlexThai-thai-500.woff2', './fonts/PlexThai-thai-600.woff2', './fonts/PlexThai-thai-700.woff2', './fonts/PlexThai-latin-400.woff2', './fonts/PlexThai-latin-500.woff2', './fonts/PlexThai-latin-600.woff2', './fonts/PlexThai-latin-700.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

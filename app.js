@@ -110,26 +110,52 @@ const statusTag = s => ({ active: '<span class="tag g">ปกติ</span>', lef
 // ---------- สถานะการใช้งาน ----------
 let me = null; // ผู้ใช้ที่เข้าสู่ระบบ
 const isTeacher = () => me && me.role === 'teacher';
+// ไอคอนเส้น (วาดเอง ไม่ต้องโหลดจากอินเทอร์เน็ต)
+const ICONS = {
+  dash: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
+  pos: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2.5l2.6 12.4a2 2 0 0 0 2 1.6h9.6a2 2 0 0 0 2-1.6L22 7H5.2"/>',
+  exp: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+  members: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>',
+  dividend: '<circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18"/><path d="M7 6h1v4"/><path d="m16.7 13.9.7.7-2.8 2.8"/>',
+  reports: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
+  settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+  cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+  pie: '<path d="M21.2 15.9A10 10 0 1 1 8 2.8"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>'
+};
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+// ธีมสว่าง / มืด (จำไว้ในเครื่อง)
+const applyTheme = () => { document.documentElement.dataset.theme = localStorage.getItem('coop-theme') === 'dark' ? 'dark' : 'light'; };
+applyTheme();
 const NAV = [
   ['dash', 'แดชบอร์ด', true], ['pos', 'ขายสินค้า (POS)', false], ['exp', 'รายจ่าย / ซื้อสินค้า', true],
   ['members', 'สมาชิกและหุ้น', true], ['dividend', 'ปันผล / เฉลี่ยคืน', true], ['reports', 'รายงาน', true], ['settings', 'ตั้งค่า', true]
 ];
-const MOBILE = [['pos', 'ขาย'], ['members', 'สมาชิก'], ['dividend', 'ปันผล'], ['reports', 'รายงาน']];
+const MOBILE = [['dash', 'หน้าหลัก'], ['pos', 'ขาย'], ['members', 'สมาชิก'], ['dividend', 'ปันผล'], ['reports', 'รายงาน']];
 
 function route() { return (location.hash.replace('#/', '') || (isTeacher() ? 'dash' : 'pos')).split('?')[0]; }
 function go(r) { location.hash = '#/' + r; }
 
 function shell(title, sub, body) {
   const r = route();
-  const nav = NAV.filter(n => isTeacher() || !n[2]).map(n => `<a class="nav ${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${n[1]}</a>`).join('');
-  const tabs = (isTeacher() ? MOBILE : [['pos', 'ขาย']]).map(n => `<a class="${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${n[1]}</a>`).join('');
-  const role = isTeacher() ? 'ครูที่ปรึกษา (ผู้ดูแลระบบ)' : 'แคชเชียร์';
+  const nav = NAV.filter(n => isTeacher() || !n[2]).map(n => `<a class="nav ${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${ic(n[0])}<span>${n[1]}</span></a>`).join('');
+  const tabs = (isTeacher() ? MOBILE : [['pos', 'ขาย']]).map(n => `<a class="${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${ic(n[0])}<span>${n[1]}</span></a>`).join('');
+  const role = isTeacher() ? 'ครูที่ปรึกษา' : 'แคชเชียร์';
+  const dark = document.documentElement.dataset.theme === 'dark';
   return `<div class="app">
     <aside class="side"><div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
-      ${nav}<div class="spacer"></div><a class="nav" id="logout">ออกจากระบบ</a></aside>
+      <div class="navh">เมนู</div>${nav}<div class="spacer"></div>
+      <div class="tip"><b>ข้อมูลอยู่ในเครื่องนี้</b>ใช้งานได้แม้ไม่มีอินเทอร์เน็ต อย่าลืมสำรองข้อมูลทุกสัปดาห์</div>
+      <a class="nav" id="logout">${ic('logout')}<span>ออกจากระบบ</span></a></aside>
     <main class="main"><div class="head"><div><h1>${title}</h1><p>${sub}</p></div>
-      <div class="chips"><span class="off">${navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์'} · บันทึกในเครื่องแล้ว</span>
-      <span class="who" id="who" title="ออกจากระบบ"><i></i>${role}: ${esc(me.name)}</span></div></div>
+      <div class="chips"><span class="off ${navigator.onLine ? '' : 'offline'}">${navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์'} · บันทึกในเครื่องแล้ว</span>
+      <button class="iconbtn" id="theme" title="${dark ? 'โหมดสว่าง' : 'โหมดมืด'}">${ic(dark ? 'sun' : 'moon')}</button>
+      <span class="who" id="who" title="ออกจากระบบ"><i>${esc((me.name || '?').replace(/^ครู/, '').trim().charAt(0) || '?')}</i>${role}: ${esc(me.name)}</span></div></div>
       ${body}</main></div><nav class="tabs-m">${tabs}</nav>`;
 }
 function render() {
@@ -140,10 +166,17 @@ function render() {
   if (!isTeacher() && r !== 'pos') { go('pos'); return; }
   const page = PAGES[r] || PAGES.dash;
   page(root);
-  const lo = () => { me = null; sessionStorage.removeItem('me'); go(''); render(); };
-  $('#logout') && ($('#logout').onclick = lo);
-  $('#who') && ($('#who').onclick = async () => { if (await ask('ออกจากระบบ?', 'ออกจากระบบ')) lo(); });
 }
+// ปุ่มบนแถบหัว/เมนู ผูกครั้งเดียวแบบ delegation (หน้าที่วาดใหม่เองก็ยังกดได้)
+const logout = () => { me = null; sessionStorage.removeItem('me'); go(''); render(); };
+document.addEventListener('click', async e => {
+  const t = e.target.closest('#logout, #who, #theme');
+  if (!t) return;
+  e.preventDefault();
+  if (t.id === 'logout') logout();
+  else if (t.id === 'who') { if (await ask('ออกจากระบบ?', 'ออกจากระบบ')) logout(); }
+  else { localStorage.setItem('coop-theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); applyTheme(); render(); }
+});
 
 // ---------- ตั้งค่าครั้งแรก ----------
 function renderSetup(root) {
@@ -179,7 +212,7 @@ function renderLogin(root) {
       <div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
       <label class="f">เลือกผู้ใช้</label><div class="row">${users.map(u => `<button class="pill ${sel && sel.id === u.id ? 'on' : ''}" data-u="${u.id}">${esc(u.name)} · ${u.role === 'teacher' ? 'ครู' : 'นักเรียน'}</button>`).join('')}</div>
       ${sel ? `<label class="f">กรอก PIN ของ ${esc(sel.name)}</label><div class="pinrow">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join('')}</div>
-      <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="c">ล้าง</button><button data-k="0">0</button><button data-k="ok" style="background:var(--green);color:#fff">เข้า</button></div>` : ''}
+      <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="c">ล้าง</button><button data-k="0">0</button><button data-k="ok" style="background:var(--green);border-color:var(--green);color:#fff">เข้า</button></div>` : ''}
     </div></div>`;
     $$('[data-u]').forEach(b => b.onclick = () => { sel = users.find(u => u.id === b.dataset.u); pin = ''; draw(); });
     $$('[data-k]').forEach(b => b.onclick = () => key(b.dataset.k));
@@ -223,18 +256,28 @@ function renderDash(root) {
   const lastExp = [...D.expenses].sort((a, b) => b.ts - a.ts)[0];
   if (lastExp) alerts.push(['g', 'รายจ่ายล่าสุด', `${esc(lastExp.desc || lastExp.vendor)} จาก ${esc(lastExp.vendor)} ${baht(lastExp.amount)}`]);
 
-  root.innerHTML = shell('แดชบอร์ด', 'ภาพรวมการขายและสมาชิก', `${setupChecklist()}
+  const todaySum = todayS.reduce((a, s) => a + s.amount, 0);
+  const yd = new Date(t + 'T00:00:00'); yd.setDate(yd.getDate() - 1);
+  const ySum = byDay[isoOf(yd.getTime())] || 0;
+  const pct = ySum ? Math.round((todaySum - ySum) / ySum * 100) : null;
+  const delta = pct == null ? '' : `<span class="delta ${pct >= 0 ? 'up' : 'down'}">${pct >= 0 ? '▲' : '▼'} ${Math.abs(pct)}%</span>`;
+  const hr = new Date().getHours();
+  const hello = hr < 12 ? 'สวัสดีตอนเช้า' : hr < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น';
+  root.innerHTML = shell('แดชบอร์ด', 'ภาพรวมการขายและสมาชิก', `
+    <div class="hero"><div style="position:relative;z-index:1"><h2>${hello}, ${esc(me.name)}</h2><p>${thDate(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ยอดขายวันนี้</p><div class="big">${baht(todaySum)}</div></div>
+      <div class="acts"><a class="btn w" href="#/pos">${ic('pos')} ขายสินค้า</a><a class="btn" href="#/exp">${ic('exp')} บันทึกรายจ่าย</a><a class="btn" href="#/reports">${ic('reports')} รายงาน</a></div></div>
+    ${setupChecklist()}
     <div class="grid stats">
-      <div class="card stat"><div class="l">ยอดขายวันนี้</div><div class="v">${baht(todayS.reduce((a, s) => a + s.amount, 0))}</div><div class="s">${todayS.length} รายการ</div></div>
-      <div class="card stat"><div class="l">ยอดขายเดือนนี้</div><div class="v">${baht(monthSales)}</div><div class="s">${thDate(t, { month: 'long', year: 'numeric' })}</div></div>
-      <div class="card stat"><div class="l">รายจ่ายเดือนนี้</div><div class="v">${baht(monthExp)}</div><div class="s">ตามบิล</div></div>
-      <div class="card stat"><div class="l">สมาชิก</div><div class="v">${active.length.toLocaleString()} คน</div><div class="s">${D.members.reduce((a, m) => a + sharesOf(m.id), 0).toLocaleString()} หุ้น</div></div>
+      <div class="card stat"><div class="l"><span class="bdg">${ic('trend')}</span>ยอดขายวันนี้</div><div class="v">${baht(todaySum)}</div><div class="s">${delta}${todayS.length} รายการ${pct != null ? ' · เทียบเมื่อวาน' : ''}</div></div>
+      <div class="card stat c2"><div class="l"><span class="bdg">${ic('cal')}</span>ยอดขายเดือนนี้</div><div class="v">${baht(monthSales)}</div><div class="s">${thDate(t, { month: 'long', year: 'numeric' })}</div></div>
+      <div class="card stat c3"><div class="l"><span class="bdg">${ic('exp')}</span>รายจ่ายเดือนนี้</div><div class="v">${baht(monthExp)}</div><div class="s">ตามบิล · คงเหลือ ${baht(monthSales - monthExp)}</div></div>
+      <div class="card stat c4"><div class="l"><span class="bdg">${ic('members')}</span>สมาชิก</div><div class="v">${active.length.toLocaleString()} คน</div><div class="s">${D.members.reduce((a, m) => a + sharesOf(m.id), 0).toLocaleString()} หุ้น</div></div>
     </div>
     <div class="grid two" style="grid-template-columns:1.4fr 1fr">
-      <div class="card"><h3>ยอดขายล่าสุด (บาท)</h3><div class="bars">${dayKeys.map(d => `<div class="b ${d === t ? 'today' : ''}"><span>${money(byDay[d] || 0, 0)}</span><i style="height:${Math.max(2, (byDay[d] || 0) / max * 150)}px"></i><span>${thDate(d, { weekday: 'short', day: 'numeric' })}</span></div>`).join('')}</div></div>
-      <div class="card"><h3>ยอดขายวันนี้ตามประเภท</h3>${Object.keys(byCat).length ? `<table class="t"><tr><th>ประเภท</th><th class="n">รายการ</th><th class="n">ยอดเงิน</th></tr>${Object.entries(byCat).sort((a, b) => b[1].a - a[1].a).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${v.n}</td><td class="n">${baht(v.a)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มียอดขายวันนี้</p>'}</div>
+      <div class="card"><h3>${ic('chart')} ยอดขายล่าสุด (บาท)</h3><div class="bars">${dayKeys.map(d => `<div class="b ${d === t ? 'today' : ''}"><span>${money(byDay[d] || 0, 0)}</span><i style="height:${Math.max(2, (byDay[d] || 0) / max * 150)}px"></i><span>${thDate(d, { weekday: 'short', day: 'numeric' })}</span></div>`).join('')}</div></div>
+      <div class="card"><h3>${ic('pie')} ยอดขายวันนี้ตามประเภท</h3>${Object.keys(byCat).length ? `<table class="t"><tr><th>ประเภท</th><th class="n">รายการ</th><th class="n">ยอดเงิน</th></tr>${Object.entries(byCat).sort((a, b) => b[1].a - a[1].a).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${v.n}</td><td class="n">${baht(v.a)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มียอดขายวันนี้</p>'}</div>
     </div>
-    <div class="card" style="margin-top:16px"><h3>แจ้งเตือน</h3>${alerts.length ? alerts.map(a => `<div class="alert"><span class="tag ${a[0]}">${a[1]}</span><span>${a[2]}</span></div>`).join('') : '<p class="muted">ไม่มีแจ้งเตือน</p>'}</div>`);
+    <div class="card" style="margin-top:18px"><h3>${ic('bell')} แจ้งเตือน</h3>${alerts.length ? alerts.map(a => `<div class="alert"><span class="tag ${a[0]}">${a[1]}</span><span>${a[2]}</span></div>`).join('') : '<p class="muted">ไม่มีแจ้งเตือน</p>'}</div>`);
   $('#hideck') && ($('#hideck').onclick = async e => { e.preventDefault(); S.setupDone.hideChecklist = true; await saveSettings(); render(); });
 }
 
@@ -250,13 +293,13 @@ function renderPOS(root) {
   root.innerHTML = shell('บันทึกยอดขาย', sub, `
   <div class="pos">
     <div class="grid">
-      <div class="card"><h3>1. สมาชิกผู้ซื้อ</h3>
+      <div class="card"><h3><span class="step">1</span> สมาชิกผู้ซื้อ</h3>
         <div class="row"><input class="mid" id="mid" placeholder="เลขสมาชิก" value="${esc(pos.memberId || '')}" ${pos.general ? 'disabled' : ''}>
           <div class="mfound ${m ? '' : pos.general ? 'none' : (pos.typed ? 'bad' : 'none')}" id="mf">${m ? `<b>✓ ${esc(m.name)}${m.cls ? ` (${esc(m.cls)})` : ''}</b><small>${sharesOf(m.id)} หุ้น · ยอดซื้อสะสมปีนี้ ${baht(purchasesOf(m.id))}${m.status !== 'active' ? ' · <span class="red">สถานะ: ไม่ใช่สมาชิกปกติ</span>' : ''}</small>` : pos.general ? '<b>ลูกค้าทั่วไป</b><small>ยอดนี้ไม่นับเฉลี่ยคืน</small>' : (pos.typed ? '<b class="red">ไม่พบเลขสมาชิกนี้</b>' : '<small>พิมพ์เลขสมาชิก หรือเลือกลูกค้าทั่วไป</small>')}</div></div>
         <div class="row" style="margin-top:12px"><span class="muted">หรือ</span><button class="pill ${pos.general ? 'on' : ''}" id="gen">ลูกค้าทั่วไป (ไม่ใช่สมาชิก)</button><button class="pill" id="find">ค้นหาจากชื่อ</button></div>
       </div>
-      <div class="card"><h3>2. ยอดเงินที่ซื้อ</h3>
-        <div class="amt">฿ ${money(amount)}</div>
+      <div class="card"><h3><span class="step">2</span> ยอดเงินที่ซื้อ</h3>
+        <div class="amt">฿${money(amount)}</div>
         <div class="grid two" style="grid-template-columns:1fr 1fr">
           <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3, 0].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="00">00</button><button data-k="bk">⌫</button></div>
           <div><div class="muted" style="font-size:13px;margin-bottom:8px">ประเภทการซื้อ (ไม่บังคับ)</div>
@@ -266,7 +309,7 @@ function renderPOS(root) {
       </div>
     </div>
     <div class="grid" style="align-content:start">
-      <div class="card pay"><h3>3. รับเงินและทอน</h3>
+      <div class="card pay"><h3><span class="step">3</span> รับเงินและทอน</h3>
         <div class="kv"><b>ยอดชำระ</b><span class="big">${baht(amount, 2)}</span></div>
         <div class="row" style="margin:12px 0">${[20, 50, 100, 500].map(v => `<button class="pill ${pos.recv === v ? 'on' : ''}" data-r="${v}">฿${v}</button>`).join('')}<button class="pill ${pos.recv === amount && amount ? 'on' : ''}" data-r="exact">พอดี</button></div>
         <div class="kv muted"><span>รับเงิน</span><b style="color:var(--text)">${pos.recv != null ? baht(pos.recv, 2) : '–'}</b></div>
@@ -902,7 +945,7 @@ async function importMembers(file) {
 }
 
 // ---------- ประวัติข้อมูลอัตโนมัติ ----------
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const HIST_MAX = 80, HIST_EVERY = 10 * 60e3;
 let dirty = false, lastSnap = 0;
 function markDirty() { dirty = true; }
