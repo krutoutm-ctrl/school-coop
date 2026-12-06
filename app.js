@@ -1,12 +1,12 @@
-/* ระบบสหกรณ์ร้านค้าโรงเรียน — ทำงานออฟไลน์ เก็บข้อมูลใน IndexedDB ของเบราว์เซอร์ */
+/* CoopOne ระบบสหกรณ์ร้านค้าโรงเรียน — ทำงานออฟไลน์ เก็บข้อมูลใน IndexedDB ของเบราว์เซอร์ */
 'use strict';
 
 // ---------- ฐานข้อมูล ----------
-const STORES = ['kv', 'users', 'members', 'shares', 'sales', 'expenses'];
+const STORES = ['kv', 'users', 'members', 'shares', 'sales', 'expenses', 'history'];
 let idb;
 function openDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('school-coop', 1);
+    const r = indexedDB.open('school-coop', 2);
     r.onupgradeneeded = () => STORES.forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); });
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -31,17 +31,20 @@ const DEFAULTS = {
   school: 'โรงเรียน', shareValue: 10, entryFee: 5,
   yearName: '2569', yearStart: '2026-05-16', yearEnd: '2027-03-31',
   categories: ['อาหาร/ขนม', 'เครื่องดื่ม', 'เครื่องเขียน', 'อื่นๆ'],
-  lastBackup: null
+  lastBackup: null,
+  org: { director: '', coopTeacher: '', auditor: '', affiliation: '', district: '', province: '' },
+  setupDone: {}
 };
 async function loadAll() {
   for (const s of Object.keys(D)) D[s] = await dbAll(s);
   const kv = await dbAll('kv');
   const st = kv.find(x => x.id === 'settings');
   S = Object.assign({}, DEFAULTS, st ? st.value : {});
+  S.org = Object.assign({}, DEFAULTS.org, S.org || {}); S.setupDone = S.setupDone || {};
 }
-async function saveSettings() { await dbPut('kv', { id: 'settings', value: S }); }
+async function saveSettings() { await dbPut('kv', { id: 'settings', value: S }); markDirty(); }
 async function save(store, obj) {
-  await dbPut(store, obj);
+  await dbPut(store, obj); markDirty();
   const arr = D[store]; const i = arr.findIndex(x => x.id === obj.id);
   if (i >= 0) arr[i] = obj; else arr.push(obj);
 }
@@ -122,7 +125,7 @@ function shell(title, sub, body) {
   const tabs = (isTeacher() ? MOBILE : [['pos', 'ขาย']]).map(n => `<a class="${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${n[1]}</a>`).join('');
   const role = isTeacher() ? 'ครูที่ปรึกษา (ผู้ดูแลระบบ)' : 'แคชเชียร์';
   return `<div class="app">
-    <aside class="side"><div class="brand"><div class="logo">สค</div><div><b>สหกรณ์ร้านค้า</b><small>${esc(S.school)}</small></div></div>
+    <aside class="side"><div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
       ${nav}<div class="spacer"></div><a class="nav" id="logout">ออกจากระบบ</a></aside>
     <main class="main"><div class="head"><div><h1>${title}</h1><p>${sub}</p></div>
       <div class="chips"><span class="off">${navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์'} · บันทึกในเครื่องแล้ว</span>
@@ -145,7 +148,7 @@ function render() {
 // ---------- ตั้งค่าครั้งแรก ----------
 function renderSetup(root) {
   root.innerHTML = `<div class="login"><div class="card">
-    <div class="brand"><div class="logo">สค</div><div><b>เริ่มใช้งานระบบสหกรณ์</b><small>ตั้งค่าครั้งแรก</small></div></div>
+    <div class="brand"><div class="logo">สค</div><div><b>ยินดีต้อนรับสู่ CoopOne</b><small>ระบบสหกรณ์ร้านค้าโรงเรียน · ตั้งค่าครั้งแรก</small></div></div>
     <label class="f">ชื่อโรงเรียน</label><input class="inp" id="sc" placeholder="เช่น โรงเรียนบ้านหนองบัว">
     <label class="f">ชื่อครูที่ปรึกษา (ผู้ดูแลระบบ)</label><input class="inp" id="tn" placeholder="เช่น ครูสมศรี">
     <label class="f">ตั้งรหัส PIN 4–6 หลัก</label><input class="inp" id="pin" inputmode="numeric" type="password" maxlength="6">
@@ -173,7 +176,7 @@ function renderLogin(root) {
   let sel = users.length === 1 ? users[0] : null, pin = '';
   const draw = () => {
     root.innerHTML = `<div class="login"><div class="card">
-      <div class="brand"><div class="logo">สค</div><div><b>สหกรณ์ร้านค้า</b><small>${esc(S.school)}</small></div></div>
+      <div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
       <label class="f">เลือกผู้ใช้</label><div class="row">${users.map(u => `<button class="pill ${sel && sel.id === u.id ? 'on' : ''}" data-u="${u.id}">${esc(u.name)} · ${u.role === 'teacher' ? 'ครู' : 'นักเรียน'}</button>`).join('')}</div>
       ${sel ? `<label class="f">กรอก PIN ของ ${esc(sel.name)}</label><div class="pinrow">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join('')}</div>
       <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="c">ล้าง</button><button data-k="0">0</button><button data-k="ok" style="background:var(--green);color:#fff">เข้า</button></div>` : ''}
@@ -220,7 +223,7 @@ function renderDash(root) {
   const lastExp = [...D.expenses].sort((a, b) => b.ts - a.ts)[0];
   if (lastExp) alerts.push(['g', 'รายจ่ายล่าสุด', `${esc(lastExp.desc || lastExp.vendor)} จาก ${esc(lastExp.vendor)} ${baht(lastExp.amount)}`]);
 
-  root.innerHTML = shell('แดชบอร์ด', 'ภาพรวมการขายและสมาชิก', `
+  root.innerHTML = shell('แดชบอร์ด', 'ภาพรวมการขายและสมาชิก', `${setupChecklist()}
     <div class="grid stats">
       <div class="card stat"><div class="l">ยอดขายวันนี้</div><div class="v">${baht(todayS.reduce((a, s) => a + s.amount, 0))}</div><div class="s">${todayS.length} รายการ</div></div>
       <div class="card stat"><div class="l">ยอดขายเดือนนี้</div><div class="v">${baht(monthSales)}</div><div class="s">${thDate(t, { month: 'long', year: 'numeric' })}</div></div>
@@ -232,6 +235,7 @@ function renderDash(root) {
       <div class="card"><h3>ยอดขายวันนี้ตามประเภท</h3>${Object.keys(byCat).length ? `<table class="t"><tr><th>ประเภท</th><th class="n">รายการ</th><th class="n">ยอดเงิน</th></tr>${Object.entries(byCat).sort((a, b) => b[1].a - a[1].a).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${v.n}</td><td class="n">${baht(v.a)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มียอดขายวันนี้</p>'}</div>
     </div>
     <div class="card" style="margin-top:16px"><h3>แจ้งเตือน</h3>${alerts.length ? alerts.map(a => `<div class="alert"><span class="tag ${a[0]}">${a[1]}</span><span>${a[2]}</span></div>`).join('') : '<p class="muted">ไม่มีแจ้งเตือน</p>'}</div>`);
+  $('#hideck') && ($('#hideck').onclick = async e => { e.preventDefault(); S.setupDone.hideChecklist = true; await saveSettings(); render(); });
 }
 
 // ---------- ขายสินค้า (POS) ----------
@@ -378,7 +382,8 @@ function renderExp(root) {
           <div class="grow"><label class="f">ยอดเงิน (บาท)</label><input class="inp" id="am" inputmode="decimal" placeholder="0.00"></div></div>
         <div class="drop" id="ph">${expUI.photo ? `<img class="bill" src="${expUI.photo}"><small>แตะเพื่อเปลี่ยนรูป</small>` : '<b>ถ่ายรูป / แนบรูปบิล</b><small>ใช้กล้องมือถือได้ เก็บไว้ในเครื่อง</small>'}</div>
         <input type="file" id="phf" accept="image/*" capture="environment" hidden>
-        <button class="btn pri block" id="sv" style="margin-top:14px">บันทึกรายจ่าย</button></div>
+        <button class="btn pri block" id="sv" style="margin-top:14px">บันทึกรายจ่าย</button>
+        <button class="btn block" id="impx" style="margin-top:8px">นำเข้าหลายบิลจาก Excel</button><input type="file" id="impf" accept=".xlsx,.csv" hidden></div>
     </div>`);
   $$('[data-f]').forEach(b => b.onclick = () => { expUI.filter = b.dataset.f; renderExp(root); });
   $('#mon').onchange = e => { expUI.month = e.target.value; renderExp(root); };
@@ -396,6 +401,7 @@ function renderExp(root) {
     expUI.photo = null; expUI.month = v.bd.slice(0, 7); toast('บันทึกรายจ่ายแล้ว'); renderExp(root);
   };
   $$('[data-e]').forEach(r => r.onclick = () => expenseDetail(r.dataset.e));
+  $('#impx').onclick = () => $('#impf').click(); $('#impf').onchange = e => importExpenses(e.target.files[0]);
 }
 function expenseDetail(id) {
   const e = D.expenses.find(x => x.id === id);
@@ -662,7 +668,7 @@ function renderDividend(root) {
 function exportDividendCSV(c) {
   const rows = [['เลขสมาชิก', 'ชื่อ-สกุล', 'ชั้น', 'หุ้น', 'ปันผล', 'ยอดซื้อ', 'เฉลี่ยคืน', 'รวมได้รับ', 'สถานะ']];
   c.rows.forEach(r => rows.push([r.id, r.name, r.cls, r.shares, r.div.toFixed(2), r.buy.toFixed(2), r.ref.toFixed(2), r.total.toFixed(2), closing ? (r.paid ? 'จ่ายแล้ว' : 'รอจ่าย') : 'ร่าง']));
-  download(`ปันผลเฉลี่ยคืน-${c.yearName}.csv`, '﻿' + rows.map(r => r.map(x => /[",\n]/.test(String(x)) ? `"${String(x).replace(/"/g, '""')}"` : x).join(',')).join('\n'), 'text/csv');
+  downloadXlsx(`ปันผลเฉลี่ยคืน-${c.yearName}.xlsx`, 'ปันผลเฉลี่ยคืน', rows.map((r, i) => i ? r.map((x, j) => j >= 3 && j <= 7 ? Number(x) : x) : r));
 }
 
 // ---------- พิมพ์ ----------
@@ -673,9 +679,9 @@ function printDoc(html) {
   window.addEventListener('afterprint', done);
   setTimeout(() => window.print(), 50);
 }
-const paperHead = (title, sub) => `<div class="ph"><div class="muted">สหกรณ์ร้านค้า${esc(S.school)}</div><h2>${title}</h2><div class="muted">${sub}</div></div>`;
-const signs = (list = [['ผู้จัดทำ (ครูที่ปรึกษาสหกรณ์)'], ['ผู้ตรวจสอบ'], ['ผู้อำนวยการโรงเรียน']]) => `<div class="signs">${list.map(s => `<div>ลงชื่อ ..............................<br>(..............................)<br><b>${s[0]}</b></div>`).join('')}</div>`;
-const foot = () => `<div class="pfoot">พิมพ์จากระบบสหกรณ์ร้านค้าโรงเรียน (ออฟไลน์) · ${new Date().toLocaleString('th-TH')} · โดย ${esc(me.name)}</div>`;
+const paperHead = (title, sub) => `<div class="ph"><div class="muted">สหกรณ์ร้านค้า${esc(S.school)}${S.org.affiliation ? ' · ' + esc(S.org.affiliation) : ''}${S.org.province ? ' · จังหวัด' + esc(S.org.province) : ''}</div><h2>${title}</h2><div class="muted">${sub}</div></div>`;
+const signs = (list = [['ผู้จัดทำ (ครูที่ปรึกษาสหกรณ์)', 'coopTeacher'], ['ผู้ตรวจสอบ', 'auditor'], ['ผู้อำนวยการโรงเรียน', 'director']]) => `<div class="signs">${list.map(s => `<div>ลงชื่อ ..............................<br>(${s[1] && S.org[s[1]] ? esc(S.org[s[1]]) : '..............................'})<br><b>${s[0]}</b></div>`).join('')}</div>`;
+const foot = () => `<div class="pfoot">พิมพ์จาก CoopOne ระบบสหกรณ์ร้านค้าโรงเรียน · ${new Date().toLocaleString('th-TH')} · โดย ${esc(me.name)}</div>`;
 const yearRange = () => `ตั้งแต่ ${thDate(S.yearStart, { day: 'numeric', month: 'long', year: 'numeric' })} ถึง ${thDate(S.yearEnd, { day: 'numeric', month: 'long', year: 'numeric' })}`;
 
 function sem2() { return S.sem2Start || (Number(S.yearStart.slice(0, 4)) + '-11-01'); }
@@ -709,7 +715,7 @@ function payoutListHTML(c) {
     <table class="t pt"><tr><th>ที่</th><th>เลขสมาชิก</th><th>ชื่อ-สกุล</th><th>ชั้น</th><th class="n">ปันผล</th><th class="n">เฉลี่ยคืน</th><th class="n">รวม (บาท)</th><th style="width:22%">ลายมือชื่อผู้รับเงิน</th></tr>
     ${c.rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.cls)}</td><td class="n">${money(r.div)}</td><td class="n">${money(r.ref)}</td><td class="n"><b>${money(r.total)}</b></td><td></td></tr>`).join('')}
     <tr class="sum"><td colspan="4">รวม ${c.rows.length} คน</td><td class="n">${money(c.totals.div)}</td><td class="n">${money(c.totals.ref)}</td><td class="n">${money(c.totals.total)}</td><td></td></tr></table>
-    ${signs([['ผู้จ่ายเงิน'], ['ผู้ตรวจสอบ'], ['ครูที่ปรึกษาสหกรณ์']])}${foot()}</div>`;
+    ${signs([['ผู้จ่ายเงิน'], ['ผู้ตรวจสอบ', 'auditor'], ['ครูที่ปรึกษาสหกรณ์', 'coopTeacher']])}${foot()}</div>`;
 }
 function slipsHTML(c) {
   return `<div class="paper slips">${c.rows.map(r => `<div class="slip"><b>ใบแจ้งเงินปันผลและเฉลี่ยคืน</b><div class="muted">สหกรณ์ร้านค้า${esc(S.school)} · ปีการศึกษา ${esc(c.yearName)}</div>
@@ -733,7 +739,7 @@ function dailyHTML(iso) {
       ${Object.entries(byCashier).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.length}</td><td class="n">${money(sum(v))}</td></tr>`).join('') || '<tr><td colspan="3">ไม่มีรายการ</td></tr>'}</table>
     ${voided.length ? `<h4>รายการที่ยกเลิก</h4><table class="t pt"><tr><th>เวลา</th><th>ยอด</th><th>เหตุผล</th><th>ผู้ยกเลิก</th></tr>${voided.map(s => `<tr><td>${thTime(s.ts)}</td><td>${money(s.amount)}</td><td>${esc(s.voidReason)}</td><td>${esc(s.voidBy)}</td></tr>`).join('')}</table>` : ''}
     <p>เงินสดที่นับได้จริง ...................... บาท &nbsp; ส่วนต่าง ...................... บาท</p>
-    ${signs([['ผู้ส่งเงิน (แคชเชียร์)'], ['ผู้รับเงิน'], ['ครูที่ปรึกษาสหกรณ์']])}${foot()}</div>`;
+    ${signs([['ผู้ส่งเงิน (แคชเชียร์)'], ['ผู้รับเงิน'], ['ครูที่ปรึกษาสหกรณ์', 'coopTeacher']])}${foot()}</div>`;
 }
 function membersHTML() {
   const list = [...D.members].sort((a, b) => a.id.localeCompare(b.id));
@@ -772,16 +778,30 @@ function renderSettings(root) {
         <div class="row"><div class="grow"><label class="f">วันเริ่มปีการศึกษา</label><input class="inp" type="date" id="s_ys" value="${S.yearStart}"></div>
           <div class="grow"><label class="f">วันสิ้นปีการศึกษา</label><input class="inp" type="date" id="s_ye" value="${S.yearEnd}"></div></div>
         <label class="f">ประเภทการซื้อ (คั่นด้วยจุลภาค)</label><input class="inp" id="s_cat" value="${esc(S.categories.join(', '))}">
-        <button class="btn pri" id="s_save" style="margin-top:14px">บันทึกการตั้งค่า</button></div>
+        <h3 style="margin-top:20px">ข้อมูลโรงเรียนและผู้ลงนามในเอกสาร</h3>
+        <div class="row"><div class="grow"><label class="f">ผู้อำนวยการโรงเรียน</label><input class="inp" id="o_director" value="${esc(S.org.director)}"></div>
+          <div class="grow"><label class="f">ครูที่ปรึกษาสหกรณ์</label><input class="inp" id="o_coopTeacher" value="${esc(S.org.coopTeacher)}"></div></div>
+        <div class="row"><div class="grow"><label class="f">ผู้ตรวจสอบ</label><input class="inp" id="o_auditor" value="${esc(S.org.auditor)}"></div>
+          <div class="grow"><label class="f">หน่วยงานต้นสังกัด (สพป./สพม.)</label><input class="inp" id="o_affiliation" value="${esc(S.org.affiliation)}"></div></div>
+        <div class="row"><div class="grow"><label class="f">อำเภอ</label><input class="inp" id="o_district" value="${esc(S.org.district)}"></div>
+          <div class="grow"><label class="f">จังหวัด</label><input class="inp" id="o_province" value="${esc(S.org.province)}"></div></div>
+        <p class="muted" style="font-size:13px">ชื่อผู้ลงนามจะพิมพ์ใต้เส้นลงชื่อในรายงาน ถ้าเว้นว่างจะพิมพ์เป็นเส้นจุด</p>
+        <button class="btn pri" id="s_save" style="margin-top:6px">บันทึกการตั้งค่า</button></div>
       <div class="grid">
         <div class="card"><h3>สำรองและกู้คืนข้อมูล</h3>
           <p class="muted">สำรองล่าสุด: ${S.lastBackup ? new Date(S.lastBackup).toLocaleString('th-TH') : 'ยังไม่เคย'}. ควรสำรองทุกสัปดาห์ เก็บไฟล์ไว้ในแฟลชไดรฟ์หรือ Google Drive</p>
-          <div class="row"><button class="btn pri" id="bk">สำรองข้อมูล (ดาวน์โหลดไฟล์)</button><button class="btn" id="rs">กู้คืนจากไฟล์</button></div>
+          <div class="row"><button class="btn pri" id="bk">สำรองข้อมูล (ดาวน์โหลดไฟล์)</button><button class="btn" id="rs">กู้คืนจากไฟล์</button><button class="btn" id="hist">ดูประวัติและคืนข้อมูล</button></div>
+          <p class="muted" style="font-size:13px;margin-bottom:0">ระบบเก็บประวัติในเครื่องให้อัตโนมัติทุก 10 นาทีที่มีการแก้ไข สูงสุด ${HIST_MAX} ชุด</p>
           <input type="file" id="rf" accept=".json,application/json" hidden></div>
         <div class="card"><h3>นำเข้า/ส่งออก</h3>
-          <p class="muted" style="font-size:13px">นำเข้าสมาชิกจากไฟล์ CSV (บันทึกจาก Excel เป็น CSV UTF-8) คอลัมน์: เลขสมาชิก, ชื่อ-สกุล, ประเภท (นักเรียน/ครู), ชั้น, จำนวนหุ้น</p>
-          <div class="row"><button class="btn" id="imp">นำเข้าสมาชิก (CSV)</button><button class="btn" id="tpl">ไฟล์ตัวอย่าง</button><button class="btn" id="exs">ส่งออกยอดขาย (CSV)</button></div>
-          <input type="file" id="cf" accept=".csv,text/csv" hidden></div>
+          <p class="muted" style="font-size:13px">นำเข้าสมาชิกจากไฟล์ Excel (.xlsx) หรือ CSV คอลัมน์: เลขสมาชิก, ชื่อ-สกุล, ประเภท (นักเรียน/ครู), ชั้น, จำนวนหุ้น</p>
+          <div class="row"><button class="btn" id="imp">นำเข้าสมาชิก (Excel)</button><button class="btn" id="tpl">แม่แบบ Excel</button></div>
+          <p class="muted" style="font-size:13px;margin:14px 0 6px">นำเข้ารายรับ (ยอดขาย) และรายจ่ายตามบิลจาก Excel/CSV เช่น ข้อมูลจากสมุดหรือโปรแกรมเดิม ระบบข้ามรายการที่ซ้ำให้</p>
+          <div class="row"><button class="btn" id="ims">นำเข้ารายรับ</button><button class="btn" id="ime">นำเข้ารายจ่าย</button><a href="#" id="tps" style="font-size:13px">แม่แบบรายรับ</a><a href="#" id="tpe" style="font-size:13px">แม่แบบรายจ่าย</a></div>
+          <input type="file" id="sf" accept=".xlsx,.csv" hidden><input type="file" id="ef" accept=".xlsx,.csv" hidden>
+          <div class="row" style="margin-top:14px"><button class="btn" id="exs">ส่งออกยอดขาย</button><button class="btn" id="exm">ส่งออกสมาชิกและหุ้น</button><button class="btn" id="exe">ส่งออกรายจ่าย</button></div>
+          <input type="file" id="cf" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
+        <div class="card"><h3>เกี่ยวกับโปรแกรม</h3><p class="muted" style="margin:0"><b>CoopOne</b> ระบบสหกรณ์ร้านค้าโรงเรียน รุ่น ${APP_VERSION} · ทำงานออฟไลน์ ข้อมูลอยู่ในเครื่องนี้เท่านั้น</p></div>
         <div class="card"><h3>ผู้ใช้</h3>
           ${D.users.map(u => `<div class="kv"><span>${esc(u.name)} · ${u.role === 'teacher' ? 'ครู' : 'นักเรียน'} ${u.active ? '' : '<span class="tag x">ปิดใช้</span>'}</span><span><a href="#" data-pin="${u.id}">เปลี่ยน PIN</a>${u.id !== me.id ? ` · <a href="#" data-tog="${u.id}">${u.active ? 'ปิดใช้' : 'เปิดใช้'}</a>` : ''}</span></div>`).join('')}
           <button class="btn out" id="nu" style="margin-top:10px">+ เพิ่มผู้ใช้</button></div>
@@ -792,6 +812,7 @@ function renderSettings(root) {
     if (!(sv > 0)) return toast('มูลค่าหุ้นไม่ถูกต้อง');
     if (sv !== S.shareValue && D.shares.length && !(await ask('เปลี่ยนมูลค่าหุ้นจะคิดมูลค่าหุ้นเดิมทั้งหมดตามราคาใหม่ ยืนยันหรือไม่?'))) return;
     const oldYear = S.yearName;
+    Object.keys(S.org).forEach(k => S.org[k] = $('#o_' + k).value.trim()); S.setupDone.settings = true;
     Object.assign(S, { school: $('#s_school').value.trim() || S.school, shareValue: sv, entryFee: fee || 0, yearName: $('#s_year').value.trim(), yearStart: $('#s_ys').value, yearEnd: $('#s_ye').value, categories: $('#s_cat').value.split(',').map(x => x.trim()).filter(Boolean) });
     await saveSettings(); if (oldYear !== S.yearName) await loadClosing(); toast('บันทึกการตั้งค่าแล้ว'); render();
   };
@@ -800,12 +821,19 @@ function renderSettings(root) {
   $('#rf').onchange = e => restoreFile(e.target.files[0]);
   $('#imp').onclick = () => $('#cf').click();
   $('#cf').onchange = e => importMembers(e.target.files[0]);
-  $('#tpl').onclick = () => download('ตัวอย่างสมาชิก.csv', '﻿เลขสมาชิก,ชื่อ-สกุล,ประเภท,ชั้น,จำนวนหุ้น\n10452,ด.ช.ธนพล ใจดี,นักเรียน,ม.2/3,20\nT0015,ครูสมศรี วงศ์ไทย,ครู,,100\n', 'text/csv');
+  $('#tpl').onclick = () => downloadXlsx('แม่แบบนำเข้าสมาชิก.xlsx', 'สมาชิก', [['เลขสมาชิก', 'ชื่อ-สกุล', 'ประเภท', 'ชั้น', 'จำนวนหุ้น'], ['10452', 'ด.ช.ธนพล ใจดี', 'นักเรียน', 'ม.2/3', 20], ['T0015', 'ครูสมศรี วงศ์ไทย', 'ครู', '', 100]]);
   $('#exs').onclick = () => {
     const rows = [['วันที่', 'เวลา', 'เลขสมาชิก', 'ชื่อ', 'ยอดเงิน', 'ประเภท', 'หมายเหตุ', 'ผู้บันทึก', 'ยกเลิก', 'เหตุผลยกเลิก']];
     [...D.sales].sort((a, b) => a.ts - b.ts).forEach(s => { const m = s.memberId && memberById(s.memberId); rows.push([isoOf(s.ts), thTime(s.ts), s.memberId || '', m ? m.name : 'ลูกค้าทั่วไป', s.amount, s.cat || '', s.note || '', s.byName || '', s.voided ? 'ใช่' : '', s.voidReason || '']); });
-    download(`ยอดขาย-${todayISO()}.csv`, '﻿' + rows.map(r => r.map(c => /[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c).join(',')).join('\n'), 'text/csv');
+    downloadXlsx(`ยอดขาย-${todayISO()}.xlsx`, 'ยอดขาย', rows);
   };
+  $('#exm').onclick = () => downloadXlsx(`สมาชิกและหุ้น-${todayISO()}.xlsx`, 'สมาชิก', [['เลขสมาชิก', 'ชื่อ-สกุล', 'ประเภท', 'ชั้น', 'วันที่สมัคร', 'สถานะ', 'จำนวนหุ้น', 'มูลค่าหุ้น', `ยอดซื้อปี ${S.yearName}`]].concat([...D.members].sort((a, b) => a.id.localeCompare(b.id)).map(m => [m.id, m.name, m.type === 'teacher' ? 'ครู' : 'นักเรียน', m.cls || '', m.joined || '', { active: 'ปกติ', left: 'ลาออก', graduated: 'จบการศึกษา' }[m.status], sharesOf(m.id), sharesOf(m.id) * S.shareValue, purchasesOf(m.id)])));
+  $('#exe').onclick = () => downloadXlsx(`รายจ่าย-${todayISO()}.xlsx`, 'รายจ่าย', [['วันที่ในบิล', 'เลขที่บิล', 'ร้านค้า', 'ประเภท', 'รายการ', 'ยอดเงิน', 'มีรูปบิล', 'ผู้บันทึก']].concat([...D.expenses].sort((a, b) => a.billDate.localeCompare(b.billDate)).map(e => [e.billDate, e.billNo, e.vendor, e.type === 'goods' ? 'ซื้อสินค้า' : 'ค่าใช้จ่ายอื่น', e.desc || '', e.amount, e.photo ? 'มี' : 'ไม่มี', e.by])));
+  $('#hist').onclick = historyDialog;
+  $('#ims').onclick = () => $('#sf').click(); $('#sf').onchange = e => { importSales(e.target.files[0]); e.target.value = ''; };
+  $('#ime').onclick = () => $('#ef').click(); $('#ef').onchange = e => { importExpenses(e.target.files[0]); e.target.value = ''; };
+  $('#tps').onclick = e => { e.preventDefault(); downloadXlsx('แม่แบบนำเข้ารายรับ.xlsx', 'รายรับ', SALES_TPL); };
+  $('#tpe').onclick = e => { e.preventDefault(); downloadXlsx('แม่แบบนำเข้ารายจ่าย.xlsx', 'รายจ่าย', EXP_TPL); };
   $('#nu').onclick = () => userForm();
   $$('[data-pin]').forEach(a => a.onclick = e => { e.preventDefault(); userForm(D.users.find(u => u.id === a.dataset.pin)); });
   $$('[data-tog]').forEach(a => a.onclick = async e => { e.preventDefault(); const u = D.users.find(x => x.id === a.dataset.tog); u.active = !u.active; await save('users', u); render(); });
@@ -831,7 +859,7 @@ async function backup() {
   const data = { app: 'school-coop', version: 1, exportedAt: new Date().toISOString(), settings: S };
   for (const s of Object.keys(D)) data[s] = D[s];
   S.lastBackup = Date.now(); data.settings = S; await saveSettings();
-  download(`สำรองสหกรณ์-${todayISO()}.json`, JSON.stringify(data));
+  download(`CoopOne-สำรอง-${todayISO()}.json`, JSON.stringify(data));
   toast('ดาวน์โหลดไฟล์สำรองแล้ว'); render();
 }
 async function restoreFile(file) {
@@ -857,18 +885,243 @@ function parseCSV(text) {
 }
 async function importMembers(file) {
   if (!file) return;
-  const rows = parseCSV((await file.text()).replace(/^﻿/, ''));
+  let rows;
+  try { rows = /\.xlsx$/i.test(file.name) ? await readXlsx(file) : parseCSV((await file.text()).replace(/^\ufeff/, '')); }
+  catch (e) { return toast('อ่านไฟล์ไม่ได้: ' + e.message); }
+  rows = rows.map(r => r.map(x => String(x ?? '')));
   if (rows.length && !/^\d/.test(rows[0][0].trim()) && !/^T\d/i.test(rows[0][0].trim())) rows.shift(); // หัวตาราง
   let add = 0, skip = 0;
   for (const r of rows) {
     const [id, name, type, cls, q] = r.map(x => (x || '').trim());
     if (!id || !name || memberById(id)) { skip++; continue; }
-    await save('members', { id, name, type: /ครู|บุคลากร|teacher/i.test(type) ? 'teacher' : 'student', cls, joined: todayISO(), status: 'active', entryFee: 0 });
+    S.setupDone.members = true; await save('members', { id, name, type: /ครู|บุคลากร|teacher/i.test(type) ? 'teacher' : 'student', cls, joined: todayISO(), status: 'active', entryFee: 0 });
     const n = parseInt(q, 10); if (n > 0) await save('shares', { id: uid(), memberId: id, date: todayISO(), kind: 'buy', qty: n, amount: n * S.shareValue, by: me.name, ts: Date.now(), imported: true });
     add++;
   }
   toast(`นำเข้า ${add} คน${skip ? ` · ข้าม ${skip} แถว (ซ้ำหรือข้อมูลไม่ครบ)` : ''}`); render();
 }
+
+// ---------- ประวัติข้อมูลอัตโนมัติ ----------
+const APP_VERSION = '1.1.0';
+const HIST_MAX = 80, HIST_EVERY = 10 * 60e3;
+let dirty = false, lastSnap = 0;
+function markDirty() { dirty = true; }
+function snapshotData() {
+  const data = { app: 'school-coop', version: 1, exportedAt: new Date().toISOString(), settings: S };
+  for (const s of Object.keys(D)) data[s] = D[s];
+  // รูปบิลไม่เก็บซ้ำในประวัติ (ใหญ่) คืนข้อมูลแล้วใช้รูปเดิมในเครื่อง
+  data.expenses = D.expenses.map(e => Object.assign({}, e, { photo: e.photo ? '@keep' : null }));
+  return data;
+}
+async function autoSnapshot(force) {
+  if (!dirty || !D.users.length) return;
+  if (!force && Date.now() - lastSnap < HIST_EVERY) return;
+  dirty = false; lastSnap = Date.now();
+  const data = snapshotData();
+  await dbPut('history', { id: 'h' + String(Date.now()).padStart(15, '0'), ts: Date.now(), sales: D.sales.length, members: D.members.length, expenses: D.expenses.length, data });
+  const all = await dbAll('history');
+  if (all.length > HIST_MAX) { const old = all.sort((a, b) => a.ts - b.ts).slice(0, all.length - HIST_MAX); await tx('history', 'readwrite', st => old.forEach(h => st.delete(h.id))); }
+}
+async function historyDialog() {
+  await autoSnapshot(true);
+  const list = (await dbAll('history')).sort((a, b) => b.ts - a.ts);
+  modal(`<h3>ประวัติข้อมูล (${list.length} ชุด)</h3><p class="muted" style="font-size:13px">เลือกจุดเวลาที่ต้องการคืนข้อมูล ระบบจะเก็บข้อมูลปัจจุบันเป็นประวัติก่อนคืนเสมอ</p>
+    <div style="max-height:55vh;overflow:auto">${list.map(h => `<div class="alert" style="align-items:center"><span><b>${new Date(h.ts).toLocaleString('th-TH')}</b><br><span class="muted" style="font-size:13px">ขาย ${h.sales.toLocaleString()} รายการ · สมาชิก ${h.members} คน · บิล ${h.expenses} ใบ</span></span><span class="grow"></span><button class="btn sm" data-h="${h.id}">คืนข้อมูลจุดนี้</button></div>`).join('') || '<p class="muted">ยังไม่มีประวัติ</p>'}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>ปิด</button></div>`,
+    (m, close) => {
+      $('[data-x]', m).onclick = close;
+      $$('[data-h]', m).forEach(b => b.onclick = async () => {
+        const h = list.find(x => x.id === b.dataset.h); close();
+        if (!(await ask(`คืนข้อมูลเป็น ณ ${new Date(h.ts).toLocaleString('th-TH')}? ข้อมูลที่บันทึกหลังจากนั้นจะหายไป (ยังกลับมาได้จากประวัติ)`, 'คืนข้อมูล', true))) return;
+        dirty = true; await autoSnapshot(true);
+        const photos = Object.fromEntries(D.expenses.filter(e => e.photo).map(e => [e.id, e.photo]));
+        const data = h.data;
+        data.expenses = (data.expenses || []).map(e => Object.assign({}, e, { photo: e.photo === '@keep' ? (photos[e.id] || null) : e.photo }));
+        for (const s of Object.keys(D)) { await dbClear(s); for (const r of data[s] || []) await dbPut(s, r); }
+        await dbPut('kv', { id: 'settings', value: data.settings || {} });
+        await loadAll(); await loadClosing(); me = D.users.find(u => u.id === me.id && u.active) || null;
+        if (!me) sessionStorage.removeItem('me');
+        toast('คืนข้อมูลแล้ว'); render();
+      });
+    });
+}
+
+// ---------- ไฟล์ Excel (.xlsx) แบบไม่ใช้ไลบรารีภายนอก ----------
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipStore(files) { // files: [[name, Uint8Array]] → zip (ไม่บีบอัด)
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  const u16 = v => [v & 255, (v >>> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  for (const [name, data] of files) {
+    const nb = enc.encode(name), crc = crc32(data);
+    const head = [...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0)];
+    parts.push(new Uint8Array(head), nb, data);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
+    off += head.length + nb.length + data.length;
+  }
+  const csize = central.reduce((a, p) => a + p.length, 0);
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csize), ...u32(off), ...u16(0)]);
+  return new Blob([...parts, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xesc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+function makeXlsx(sheetName, rows) {
+  const enc = new TextEncoder();
+  const widths = rows[0].map((_, j) => Math.min(50, Math.max(8, ...rows.map(r => String(r[j] ?? '').length + 2))));
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, j) => {
+    const ref = colName(j) + (i + 1), st = i === 0 ? ' s="1"' : '';
+    return typeof v === 'number' && isFinite(v) ? `<c r="${ref}"${i ? ' s="2"' : st}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${xesc(v ?? '')}</t></is></c>`;
+  }).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Tahoma"/></font><font><b/><sz val="11"/><name val="Tahoma"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3F6E8"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>`;
+  const files = [
+    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xesc(sheetName.slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/worksheets/sheet1.xml', sheet], ['xl/styles.xml', styles]
+  ].map(([n, t]) => [n, enc.encode(t)]);
+  return zipStore(files);
+}
+function downloadXlsx(name, sheetName, rows) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(makeXlsx(sheetName, rows)); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function unzipEntries(buf) { // อ่าน zip (รองรับ store และ deflate)
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
+  let e = buf.byteLength - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('ไม่ใช่ไฟล์ Excel (.xlsx)');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = {};
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = u8.subarray(start, start + csz);
+    out[name] = async () => method === 0 ? dec.decode(raw) : dec.decode(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+async function readXlsx(file) {
+  const z = await unzipEntries(await file.arrayBuffer());
+  const xml = async n => z[n] ? new DOMParser().parseFromString(await z[n](), 'application/xml') : null;
+  const ss = await xml('xl/sharedStrings.xml');
+  const strings = ss ? [...ss.getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const sheetName = Object.keys(z).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
+  if (!sheetName) throw new Error('ไม่พบแผ่นงาน');
+  const doc = await xml(sheetName), rows = [];
+  for (const r of doc.getElementsByTagName('row')) {
+    const row = [];
+    for (const c of r.getElementsByTagName('c')) {
+      const ref = c.getAttribute('r') || '', col = ref.replace(/\d+/g, '').split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+      let val = t === 's' ? strings[+v.textContent] : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : v ? v.textContent : '';
+      row[col >= 0 ? col : row.length] = val;
+    }
+    rows.push([...row].map(x => x ?? ''));
+  }
+  return rows.filter(r => r.some(x => String(x).trim()));
+}
+
+// ---------- รายการตั้งค่าครั้งแรก ----------
+function setupChecklist() {
+  const items = [
+    [!!S.setupDone.settings, 'ตรวจข้อมูลสหกรณ์และใส่ชื่อผู้ลงนาม', 'settings'],
+    [D.users.some(u => u.role === 'student' && u.active), 'เพิ่มผู้ใช้สำหรับนักเรียนที่ช่วยขาย', 'settings'],
+    [D.users.filter(u => u.role === 'teacher' && u.active).length >= 2, 'เพิ่มครูอีก 1 คน (ไว้เปลี่ยน PIN ให้กันเมื่อลืม)', 'settings'],
+    [D.members.length > 0, 'สมัครสมาชิกหรือนำเข้ารายชื่อจาก Excel', 'members'],
+    [!!S.lastBackup, 'สำรองข้อมูลครั้งแรก', 'settings']
+  ];
+  const done = items.filter(i => i[0]).length;
+  if (done === items.length || S.setupDone.hideChecklist) return '';
+  return `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between"><h3 style="margin:0">เริ่มต้นใช้งาน (${done}/${items.length})</h3><a href="#" id="hideck" class="muted" style="font-size:13px">ซ่อน</a></div>
+    ${items.map(i => `<a class="alert" href="#/${i[2]}" style="text-decoration:none;color:inherit;margin:10px 0 0"><span class="tag ${i[0] ? 'g' : 'x'}">${i[0] ? '✓ เสร็จแล้ว' : 'ยังไม่ทำ'}</span><span>${i[1]}</span></a>`).join('')}</div>`;
+}
+
+// ---------- นำเข้ารายรับ (ยอดขาย) และรายจ่ายจาก Excel/CSV ----------
+function parseDateCell(v) {
+  // รองรับ 2026-12-05, 5/12/2569, 5/12/2026, เลขวันที่ของ Excel
+  const s = String(v ?? '').trim();
+  if (!s) return null;
+  if (/^\d{5}(\.\d+)?$/.test(s)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 864e5); return d.toISOString().slice(0, 10); }
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) { let y = +m[1]; if (y > 2400) y -= 543; return `${y}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; }
+  m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+  if (m) { let y = +m[3]; if (y < 100) y += y > 50 ? 2500 : 2000; if (y > 2400) y -= 543; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  return null;
+}
+function parseTimeCell(v) {
+  const s = String(v ?? '').trim();
+  if (/^0?\.\d+$/.test(s)) { const mins = Math.round(Number(s) * 1440); return [Math.floor(mins / 60), mins % 60]; }
+  const m = s.match(/(\d{1,2})[:.](\d{2})/); return m ? [+m[1], +m[2]] : [12, 0];
+}
+const numCell = v => { const n = Number(String(v ?? '').replace(/[,฿\s]/g, '')); return isFinite(n) ? n : NaN; };
+function colIndex(header, names) { return header.findIndex(h => names.some(n => String(h).replace(/\s/g, '').includes(n))); }
+
+async function readSheetFile(file) {
+  const rows = /\.xlsx$/i.test(file.name) ? await readXlsx(file) : parseCSV((await file.text()).replace(/^﻿/, ''));
+  return rows.map(r => r.map(x => String(x ?? '').trim()));
+}
+function importPreview(title, ok, bad, dup, onGo) {
+  modal(`<h3>${title}</h3>
+    <div class="kv"><span>พร้อมนำเข้า</span><b class="gt">${ok.length.toLocaleString()} รายการ · ${baht(ok.reduce((a, r) => a + r.amount, 0), 2)}</b></div>
+    <div class="kv"><span class="muted">ซ้ำกับที่มีอยู่แล้ว (ข้าม)</span><b>${dup}</b></div>
+    <div class="kv"><span class="muted">ข้อมูลไม่ครบหรือผิดรูปแบบ (ข้าม)</span><b class="${bad.length ? 'red' : ''}">${bad.length}</b></div>
+    ${bad.length ? `<div class="muted" style="font-size:13px;max-height:120px;overflow:auto">${bad.slice(0, 20).map(b => `แถว ${b[0]}: ${esc(b[1])}`).join('<br>')}</div>` : ''}
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok ${ok.length ? '' : 'disabled'}>นำเข้า ${ok.length.toLocaleString()} รายการ</button></div>`,
+    (m, close) => { $('[data-x]', m).onclick = close; $('[data-ok]', m).onclick = async () => { close(); await onGo(); }; });
+}
+async function importSales(file) {
+  if (!file) return;
+  let rows; try { rows = await readSheetFile(file); } catch (e) { return toast('อ่านไฟล์ไม่ได้: ' + e.message); }
+  const h = rows.shift() || [];
+  const ci = { d: colIndex(h, ['วันที่']), t: colIndex(h, ['เวลา']), m: colIndex(h, ['เลขสมาชิก', 'รหัสสมาชิก']), a: colIndex(h, ['ยอดเงิน', 'จำนวนเงิน', 'ยอดขาย', 'รายรับ']), c: colIndex(h, ['ประเภท']), n: colIndex(h, ['หมายเหตุ']), b: colIndex(h, ['ผู้บันทึก']), v: colIndex(h, ['ยกเลิก']) };
+  if (ci.d < 0 || ci.a < 0) return toast('ไม่พบคอลัมน์ "วันที่" และ "ยอดเงิน" ในแถวแรก ดาวน์โหลดแม่แบบเพื่อดูรูปแบบ');
+  const seen = new Set(D.sales.map(s => `${s.ts}|${s.amount}|${s.memberId || ''}`));
+  const ok = [], bad = []; let dup = 0;
+  rows.forEach((r, i) => {
+    const line = i + 2, d = parseDateCell(r[ci.d]), amount = numCell(r[ci.a]);
+    if (ci.v >= 0 && /ใช่|yes|1/i.test(r[ci.v] || '')) return;
+    if (!d) return bad.push([line, 'วันที่ไม่ถูกต้อง']);
+    if (!(amount > 0)) return bad.push([line, 'ยอดเงินไม่ถูกต้อง']);
+    let memberId = ci.m >= 0 ? r[ci.m] : '';
+    if (memberId && !memberById(memberId)) return bad.push([line, `ไม่พบเลขสมาชิก ${memberId}`]);
+    const [hh, mm] = ci.t >= 0 ? parseTimeCell(r[ci.t]) : [12, 0];
+    const ts = new Date(`${d}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00`).getTime() + (i % 60) * 1000;
+    const key = `${ts}|${amount}|${memberId || ''}`, keyMin = `${ts - (i % 60) * 1000}|${amount}|${memberId || ''}`;
+    if (seen.has(key) || seen.has(keyMin)) { dup++; return; }
+    seen.add(key);
+    ok.push({ id: uid(), ts, amount, memberId: memberId || null, cat: ci.c >= 0 && r[ci.c] ? r[ci.c] : null, note: ci.n >= 0 ? r[ci.n] : '', by: me.id, byName: (ci.b >= 0 && r[ci.b]) || 'นำเข้าจากไฟล์', voided: false, imported: true });
+  });
+  importPreview('นำเข้ารายรับ (ยอดขาย)', ok, bad, dup, async () => {
+    for (const s of ok) await dbPut('sales', s);
+    D.sales.push(...ok); markDirty(); toast(`นำเข้ารายรับ ${ok.length.toLocaleString()} รายการแล้ว`); render();
+  });
+}
+async function importExpenses(file) {
+  if (!file) return;
+  let rows; try { rows = await readSheetFile(file); } catch (e) { return toast('อ่านไฟล์ไม่ได้: ' + e.message); }
+  const h = rows.shift() || [];
+  const ci = { d: colIndex(h, ['วันที่']), no: colIndex(h, ['เลขที่บิล', 'เลขที่', 'เลขบิล']), v: colIndex(h, ['ร้านค้า', 'ผู้ขาย']), ty: colIndex(h, ['ประเภท']), ds: colIndex(h, ['รายการ']), a: colIndex(h, ['ยอดเงิน', 'จำนวนเงิน', 'รายจ่าย']), by: colIndex(h, ['ผู้บันทึก']) };
+  if (ci.d < 0 || ci.a < 0 || ci.v < 0) return toast('ไม่พบคอลัมน์ "วันที่ในบิล", "ร้านค้า" และ "ยอดเงิน" ในแถวแรก ดาวน์โหลดแม่แบบเพื่อดูรูปแบบ');
+  const seen = new Set(D.expenses.map(e => `${e.billDate}|${e.billNo}|${e.vendor}|${e.amount}`));
+  const ok = [], bad = []; let dup = 0;
+  rows.forEach((r, i) => {
+    const line = i + 2, d = parseDateCell(r[ci.d]), amount = numCell(r[ci.a]), vendor = r[ci.v] || '';
+    if (!d) return bad.push([line, 'วันที่ไม่ถูกต้อง']);
+    if (!vendor) return bad.push([line, 'ไม่มีชื่อร้านค้า']);
+    if (!(amount > 0)) return bad.push([line, 'ยอดเงินไม่ถูกต้อง']);
+    const billNo = ci.no >= 0 ? (r[ci.no] === '–' ? '' : r[ci.no]) : '';
+    const key = `${d}|${billNo}|${vendor}|${amount}`;
+    if (seen.has(key)) { dup++; return; } seen.add(key);
+    const type = ci.ty >= 0 && /อื่น|ค่าใช้จ่าย|ดำเนินงาน|other/i.test(r[ci.ty]) ? 'other' : 'goods';
+    ok.push({ id: uid(), ts: Date.now() + i, billDate: d, billNo, vendor, type, desc: ci.ds >= 0 ? r[ci.ds] : '', amount, photo: null, by: (ci.by >= 0 && r[ci.by]) || me.name, imported: true });
+  });
+  importPreview('นำเข้ารายจ่ายตามบิล', ok, bad, dup, async () => {
+    for (const e of ok) await dbPut('expenses', e);
+    D.expenses.push(...ok); markDirty(); toast(`นำเข้ารายจ่าย ${ok.length.toLocaleString()} บิลแล้ว`); render();
+  });
+}
+const SALES_TPL = [['วันที่', 'เวลา', 'เลขสมาชิก', 'ยอดเงิน', 'ประเภท', 'หมายเหตุ'], ['2026-12-01', '10:30', '10452', 39, 'อาหาร/ขนม', ''], ['01/12/2569', '10:35', '', 12, 'เครื่องดื่ม', 'ลูกค้าทั่วไป: เว้นเลขสมาชิกว่าง']];
+const EXP_TPL = [['วันที่ในบิล', 'เลขที่บิล', 'ร้านค้า', 'ประเภท', 'รายการ', 'ยอดเงิน'], ['2026-12-05', 'IV-88213', 'บ.นมไทย', 'ซื้อสินค้า', 'นมจืด UHT 10 ลัง', 4560], ['01/12/2569', '', 'ร้านวัสดุ', 'ค่าใช้จ่ายอื่น', 'ถุงพลาสติก', 450]];
 
 // ---------- เริ่มต้น ----------
 const PAGES = {
@@ -881,6 +1134,7 @@ window.addEventListener('online', render); window.addEventListener('offline', re
   idb = await openDB();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   await loadAll(); await loadClosing();
+  setInterval(autoSnapshot, 60e3); window.addEventListener('pagehide', () => autoSnapshot(true));
   const sid = sessionStorage.getItem('me'); if (sid) me = D.users.find(u => u.id === sid && u.active) || null;
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');

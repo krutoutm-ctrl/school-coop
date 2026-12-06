@@ -1,3 +1,5 @@
+@font-face{font-family:'THSarabunNew';src:url('fonts/THSarabunNew.ttf') format('truetype');font-weight:400}
+@font-face{font-family:'THSarabunNew';src:url('fonts/THSarabunNew-Bold.ttf') format('truetype');font-weight:700}
 :root{
   --green:#1a7f3c; --green-d:#146a31; --green-l:#e3f6e8; --green-t:#15803d;
   --bg:#f4f5f4; --card:#fff; --line:#e6e8e6; --text:#16191a; --muted:#6b7280;
@@ -106,14 +108,15 @@ img.bill{max-width:100%;border-radius:10px;border:1px solid var(--line)}
 }
 #printArea{display:none}
 .preview{background:#e9ecea;border-radius:var(--r);padding:20px;overflow:auto}
-.paper{background:#fff;width:210mm;max-width:100%;min-height:200mm;margin:0 auto 20px;padding:16mm 14mm;box-shadow:0 2px 10px rgba(0,0,0,.08);font-size:13px}
+.paper{background:#fff;width:210mm;max-width:100%;min-height:200mm;margin:0 auto 20px;padding:16mm 14mm;box-shadow:0 2px 10px rgba(0,0,0,.08);font-family:'THSarabunNew','Sarabun',Tahoma,sans-serif;font-size:18px;line-height:1.25}
+.paper .t{font-size:18px}.paper .tag{font-size:15px}
 .paper .ph{text-align:center;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:8px}
-.paper h2{margin:6px 0;font-size:20px}.paper h4{color:var(--green-d);margin:18px 0 8px;font-size:15px}
+.paper h2{margin:6px 0;font-size:26px}.paper h4{color:var(--green-d);margin:18px 0 8px;font-size:21px}
 .paper .t.pt{border:1px solid #cfd5d1}.paper .t.pt td,.paper .t.pt th{padding:7px 10px}
-.signs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center;margin-top:36px;line-height:2;font-size:12px}
-.pfoot{color:#9ca3af;font-size:10px;margin-top:24px}
+.signs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center;margin-top:36px;line-height:1.7;font-size:17px}
+.pfoot{color:#9ca3af;font-size:14px;margin-top:24px}
 .slips{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10mm}
-.slip{border:1px dashed #9ca3af;border-radius:8px;padding:10px 12px;font-size:12px;break-inside:avoid}
+.slip{border:1px dashed #9ca3af;border-radius:8px;padding:10px 12px;font-size:17px;break-inside:avoid}
 .slip .kv{margin:4px 0}
 @media print{
   body.printing>*:not(#printArea){display:none !important}
@@ -122,8 +125,9 @@ img.bill{max-width:100%;border-radius:10px;border:1px solid var(--line)}
   .paper{box-shadow:none;margin:0;width:auto;min-height:0;break-after:page}
   .paper:last-child{break-after:auto}
   .paper .t tr{break-inside:avoid}
-  .paper{padding:10mm 14mm;font-size:12px}
-  .paper .t.pt td,.paper .t.pt th{padding:4px 10px}
+  .paper{padding:10mm 14mm;font-size:17px}
+  .paper .t{font-size:17px}
+  .paper .t.pt td,.paper .t.pt th{padding:3px 10px}
   .paper h4{margin:10px 0 6px}
   .signs{margin-top:22px;break-inside:avoid}
 

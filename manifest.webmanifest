@@ -1,6 +1,6 @@
 {
-  "name": "สหกรณ์ร้านค้าโรงเรียน",
-  "short_name": "สหกรณ์",
+  "name": "CoopOne ระบบสหกรณ์ร้านค้าโรงเรียน",
+  "short_name": "CoopOne",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
