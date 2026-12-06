@@ -1,0 +1,887 @@
+/* ระบบสหกรณ์ร้านค้าโรงเรียน — ทำงานออฟไลน์ เก็บข้อมูลใน IndexedDB ของเบราว์เซอร์ */
+'use strict';
+
+// ---------- ฐานข้อมูล ----------
+const STORES = ['kv', 'users', 'members', 'shares', 'sales', 'expenses'];
+let idb;
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('school-coop', 1);
+    r.onupgradeneeded = () => STORES.forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function tx(store, mode, fn) {
+  return new Promise((res, rej) => {
+    const t = idb.transaction(store, mode);
+    const out = fn(t.objectStore(store));
+    t.oncomplete = () => res(out && out.result !== undefined ? out.result : undefined);
+    t.onerror = () => rej(t.error);
+  });
+}
+const dbAll = s => tx(s, 'readonly', st => st.getAll());
+const dbPut = (s, v) => tx(s, 'readwrite', st => st.put(v));
+const dbClear = s => tx(s, 'readwrite', st => st.clear());
+
+// ข้อมูลทั้งหมดอยู่ในหน่วยความจำ (ขนาดโรงเรียนเดียวรับได้สบาย)
+const D = { users: [], members: [], shares: [], sales: [], expenses: [] };
+let S = {}; // settings
+const DEFAULTS = {
+  school: 'โรงเรียน', shareValue: 10, entryFee: 5,
+  yearName: '2569', yearStart: '2026-05-16', yearEnd: '2027-03-31',
+  categories: ['อาหาร/ขนม', 'เครื่องดื่ม', 'เครื่องเขียน', 'อื่นๆ'],
+  lastBackup: null
+};
+async function loadAll() {
+  for (const s of Object.keys(D)) D[s] = await dbAll(s);
+  const kv = await dbAll('kv');
+  const st = kv.find(x => x.id === 'settings');
+  S = Object.assign({}, DEFAULTS, st ? st.value : {});
+}
+async function saveSettings() { await dbPut('kv', { id: 'settings', value: S }); }
+async function save(store, obj) {
+  await dbPut(store, obj);
+  const arr = D[store]; const i = arr.findIndex(x => x.id === obj.id);
+  if (i >= 0) arr[i] = obj; else arr.push(obj);
+}
+
+// ---------- เครื่องมือ ----------
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const money = (n, d = 2) => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: d, maximumFractionDigits: d });
+const baht = (n, d = 0) => '฿' + money(n, d);
+const todayISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const isoOf = ts => { const d = new Date(ts); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const thDate = (iso, o = { day: 'numeric', month: 'short', year: 'numeric' }) => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('th-TH', o) : '–';
+const thTime = ts => new Date(ts).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+const inYear = iso => iso >= S.yearStart && iso <= S.yearEnd;
+async function hashPin(pin) {
+  const data = new TextEncoder().encode('coop:' + pin);
+  if (crypto.subtle) {
+    const h = await crypto.subtle.digest('SHA-256', data);
+    return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  let h = 2166136261; for (const b of data) { h ^= b; h = Math.imul(h, 16777619); } return 'f' + (h >>> 0).toString(16);
+}
+function toast(msg) {
+  $$('.toast').forEach(x => x.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
+}
+function modal(html, onMount) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="card">${html}</div>`;
+  m.addEventListener('click', e => { if (e.target === m) m.remove(); });
+  document.body.appendChild(m);
+  onMount && onMount(m, () => m.remove());
+  return m;
+}
+function ask(msg, okText = 'ยืนยัน', danger = false) {
+  return new Promise(res => {
+    modal(`<h3>${esc(msg)}</h3><div class="row" style="justify-content:flex-end;margin-top:16px">
+      <button class="btn" data-x>ยกเลิก</button><button class="btn ${danger ? 'dan' : 'pri'}" data-ok>${esc(okText)}</button></div>`,
+      (m, close) => {
+        $('[data-x]', m).onclick = () => { close(); res(false); };
+        $('[data-ok]', m).onclick = () => { close(); res(true); };
+      });
+  });
+}
+function download(name, text, type = 'application/json') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------- ข้อมูลสรุปสมาชิก ----------
+const memberById = id => D.members.find(m => m.id === id);
+function sharesOf(id) { return D.shares.filter(s => s.memberId === id).reduce((a, s) => a + (s.kind === 'buy' ? s.qty : -s.qty), 0); }
+const liveSales = () => D.sales.filter(s => !s.voided);
+function purchasesOf(id) { return liveSales().filter(s => s.memberId === id && inYear(isoOf(s.ts))).reduce((a, s) => a + s.amount, 0); }
+const memberLabel = m => `${m.id} ${m.name}`;
+const typeTag = t => t === 'teacher' ? '<span class="tag g">ครู</span>' : '<span class="tag b">นักเรียน</span>';
+const statusTag = s => ({ active: '<span class="tag g">ปกติ</span>', left: '<span class="tag x">ลาออก</span>', graduated: '<span class="tag x">จบการศึกษา</span>' }[s] || '');
+
+// ---------- สถานะการใช้งาน ----------
+let me = null; // ผู้ใช้ที่เข้าสู่ระบบ
+const isTeacher = () => me && me.role === 'teacher';
+const NAV = [
+  ['dash', 'แดชบอร์ด', true], ['pos', 'ขายสินค้า (POS)', false], ['exp', 'รายจ่าย / ซื้อสินค้า', true],
+  ['members', 'สมาชิกและหุ้น', true], ['dividend', 'ปันผล / เฉลี่ยคืน', true], ['reports', 'รายงาน', true], ['settings', 'ตั้งค่า', true]
+];
+const MOBILE = [['pos', 'ขาย'], ['members', 'สมาชิก'], ['dividend', 'ปันผล'], ['reports', 'รายงาน']];
+
+function route() { return (location.hash.replace('#/', '') || (isTeacher() ? 'dash' : 'pos')).split('?')[0]; }
+function go(r) { location.hash = '#/' + r; }
+
+function shell(title, sub, body) {
+  const r = route();
+  const nav = NAV.filter(n => isTeacher() || !n[2]).map(n => `<a class="nav ${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${n[1]}</a>`).join('');
+  const tabs = (isTeacher() ? MOBILE : [['pos', 'ขาย']]).map(n => `<a class="${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${n[1]}</a>`).join('');
+  const role = isTeacher() ? 'ครูที่ปรึกษา (ผู้ดูแลระบบ)' : 'แคชเชียร์';
+  return `<div class="app">
+    <aside class="side"><div class="brand"><div class="logo">สค</div><div><b>สหกรณ์ร้านค้า</b><small>${esc(S.school)}</small></div></div>
+      ${nav}<div class="spacer"></div><a class="nav" id="logout">ออกจากระบบ</a></aside>
+    <main class="main"><div class="head"><div><h1>${title}</h1><p>${sub}</p></div>
+      <div class="chips"><span class="off">${navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์'} · บันทึกในเครื่องแล้ว</span>
+      <span class="who" id="who" title="ออกจากระบบ"><i></i>${role}: ${esc(me.name)}</span></div></div>
+      ${body}</main></div><nav class="tabs-m">${tabs}</nav>`;
+}
+function render() {
+  const root = $('#root');
+  if (!D.users.length) return renderSetup(root);
+  if (!me) return renderLogin(root);
+  let r = route();
+  if (!isTeacher() && r !== 'pos') { go('pos'); return; }
+  const page = PAGES[r] || PAGES.dash;
+  page(root);
+  const lo = () => { me = null; sessionStorage.removeItem('me'); go(''); render(); };
+  $('#logout') && ($('#logout').onclick = lo);
+  $('#who') && ($('#who').onclick = async () => { if (await ask('ออกจากระบบ?', 'ออกจากระบบ')) lo(); });
+}
+
+// ---------- ตั้งค่าครั้งแรก ----------
+function renderSetup(root) {
+  root.innerHTML = `<div class="login"><div class="card">
+    <div class="brand"><div class="logo">สค</div><div><b>เริ่มใช้งานระบบสหกรณ์</b><small>ตั้งค่าครั้งแรก</small></div></div>
+    <label class="f">ชื่อโรงเรียน</label><input class="inp" id="sc" placeholder="เช่น โรงเรียนบ้านหนองบัว">
+    <label class="f">ชื่อครูที่ปรึกษา (ผู้ดูแลระบบ)</label><input class="inp" id="tn" placeholder="เช่น ครูสมศรี">
+    <label class="f">ตั้งรหัส PIN 4–6 หลัก</label><input class="inp" id="pin" inputmode="numeric" type="password" maxlength="6">
+    <label class="f">ยืนยัน PIN</label><input class="inp" id="pin2" inputmode="numeric" type="password" maxlength="6">
+    <p class="muted" style="font-size:13px">ข้อมูลทั้งหมดจะเก็บในเครื่องนี้ ควรใช้คอมพิวเตอร์หน้าร้านเป็นเครื่องหลัก</p>
+    <button class="btn pri block" id="go">เริ่มใช้งาน</button>
+    <button class="btn block" id="restore" style="margin-top:8px">กู้คืนจากไฟล์สำรอง</button>
+    <input type="file" id="rf" accept=".json,application/json" hidden></div></div>`;
+  $('#go').onclick = async () => {
+    const sc = $('#sc').value.trim(), tn = $('#tn').value.trim(), p = $('#pin').value, p2 = $('#pin2').value;
+    if (!sc || !tn) return toast('กรอกชื่อโรงเรียนและชื่อครู');
+    if (!/^\d{4,6}$/.test(p)) return toast('PIN ต้องเป็นตัวเลข 4–6 หลัก');
+    if (p !== p2) return toast('PIN ไม่ตรงกัน');
+    S.school = sc; await saveSettings();
+    const u = { id: uid(), name: tn, role: 'teacher', pin: await hashPin(p), active: true };
+    await save('users', u); me = u; sessionStorage.setItem('me', u.id); go('dash'); render();
+  };
+  $('#restore').onclick = () => $('#rf').click();
+  $('#rf').onchange = e => restoreFile(e.target.files[0]);
+}
+
+// ---------- เข้าสู่ระบบ ----------
+function renderLogin(root) {
+  const users = D.users.filter(u => u.active);
+  let sel = users.length === 1 ? users[0] : null, pin = '';
+  const draw = () => {
+    root.innerHTML = `<div class="login"><div class="card">
+      <div class="brand"><div class="logo">สค</div><div><b>สหกรณ์ร้านค้า</b><small>${esc(S.school)}</small></div></div>
+      <label class="f">เลือกผู้ใช้</label><div class="row">${users.map(u => `<button class="pill ${sel && sel.id === u.id ? 'on' : ''}" data-u="${u.id}">${esc(u.name)} · ${u.role === 'teacher' ? 'ครู' : 'นักเรียน'}</button>`).join('')}</div>
+      ${sel ? `<label class="f">กรอก PIN ของ ${esc(sel.name)}</label><div class="pinrow">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="c">ล้าง</button><button data-k="0">0</button><button data-k="ok" style="background:var(--green);color:#fff">เข้า</button></div>` : ''}
+    </div></div>`;
+    $$('[data-u]').forEach(b => b.onclick = () => { sel = users.find(u => u.id === b.dataset.u); pin = ''; draw(); });
+    $$('[data-k]').forEach(b => b.onclick = () => key(b.dataset.k));
+  };
+  const key = async k => {
+    if (k === 'c') pin = ''; else if (k === 'ok') return tryLogin(); else if (pin.length < 6) pin += k;
+    draw();
+  };
+  const tryLogin = async () => {
+    if (!sel) return;
+    if (await hashPin(pin) === sel.pin) { me = sel; sessionStorage.setItem('me', sel.id); location.hash = ''; render(); }
+    else { pin = ''; draw(); toast('PIN ไม่ถูกต้อง'); }
+  };
+  document.onkeydown = e => {
+    if (me || !sel) return;
+    if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') { pin = pin.slice(0, -1); draw(); } else if (e.key === 'Enter') tryLogin();
+  };
+  draw();
+}
+
+// ---------- แดชบอร์ด ----------
+function renderDash(root) {
+  const t = todayISO();
+  const sales = liveSales();
+  const todayS = sales.filter(s => isoOf(s.ts) === t);
+  const byDay = {};
+  sales.forEach(s => { const d = isoOf(s.ts); byDay[d] = (byDay[d] || 0) + s.amount; });
+  const dayKeys = Object.keys(byDay).sort().slice(-5);
+  if (!dayKeys.includes(t)) { dayKeys.push(t); if (dayKeys.length > 5) dayKeys.shift(); }
+  const max = Math.max(1, ...dayKeys.map(d => byDay[d] || 0));
+  const month = t.slice(0, 7);
+  const monthSales = sales.filter(s => isoOf(s.ts).slice(0, 7) === month).reduce((a, s) => a + s.amount, 0);
+  const monthExp = D.expenses.filter(e => e.billDate.slice(0, 7) === month).reduce((a, e) => a + e.amount, 0);
+  const active = D.members.filter(m => m.status === 'active');
+  const byCat = {};
+  todayS.forEach(s => { const c = s.cat || 'ไม่ระบุ'; byCat[c] = byCat[c] || { n: 0, a: 0 }; byCat[c].n++; byCat[c].a += s.amount; });
+  const alerts = [];
+  const daysSinceBk = S.lastBackup ? (Date.now() - S.lastBackup) / 864e5 : Infinity;
+  if (daysSinceBk > 7) alerts.push(['r', 'ควรสำรองข้อมูล', S.lastBackup ? `สำรองครั้งล่าสุด ${Math.floor(daysSinceBk)} วันก่อน` : 'ยังไม่เคยสำรองข้อมูล กดที่ ตั้งค่า > สำรองข้อมูล']);
+  D.expenses.filter(e => !e.photo).slice(-3).forEach(e => alerts.push(['a', 'รอแนบบิล', `บิล ${e.billNo || '–'} ${e.vendor} ${baht(e.amount)} ยังไม่ได้แนบรูปบิล`]));
+  const lastExp = [...D.expenses].sort((a, b) => b.ts - a.ts)[0];
+  if (lastExp) alerts.push(['g', 'รายจ่ายล่าสุด', `${esc(lastExp.desc || lastExp.vendor)} จาก ${esc(lastExp.vendor)} ${baht(lastExp.amount)}`]);
+
+  root.innerHTML = shell('แดชบอร์ด', 'ภาพรวมการขายและสมาชิก', `
+    <div class="grid stats">
+      <div class="card stat"><div class="l">ยอดขายวันนี้</div><div class="v">${baht(todayS.reduce((a, s) => a + s.amount, 0))}</div><div class="s">${todayS.length} รายการ</div></div>
+      <div class="card stat"><div class="l">ยอดขายเดือนนี้</div><div class="v">${baht(monthSales)}</div><div class="s">${thDate(t, { month: 'long', year: 'numeric' })}</div></div>
+      <div class="card stat"><div class="l">รายจ่ายเดือนนี้</div><div class="v">${baht(monthExp)}</div><div class="s">ตามบิล</div></div>
+      <div class="card stat"><div class="l">สมาชิก</div><div class="v">${active.length.toLocaleString()} คน</div><div class="s">${D.members.reduce((a, m) => a + sharesOf(m.id), 0).toLocaleString()} หุ้น</div></div>
+    </div>
+    <div class="grid two" style="grid-template-columns:1.4fr 1fr">
+      <div class="card"><h3>ยอดขายล่าสุด (บาท)</h3><div class="bars">${dayKeys.map(d => `<div class="b ${d === t ? 'today' : ''}"><span>${money(byDay[d] || 0, 0)}</span><i style="height:${Math.max(2, (byDay[d] || 0) / max * 150)}px"></i><span>${thDate(d, { weekday: 'short', day: 'numeric' })}</span></div>`).join('')}</div></div>
+      <div class="card"><h3>ยอดขายวันนี้ตามประเภท</h3>${Object.keys(byCat).length ? `<table class="t"><tr><th>ประเภท</th><th class="n">รายการ</th><th class="n">ยอดเงิน</th></tr>${Object.entries(byCat).sort((a, b) => b[1].a - a[1].a).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${v.n}</td><td class="n">${baht(v.a)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มียอดขายวันนี้</p>'}</div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3>แจ้งเตือน</h3>${alerts.length ? alerts.map(a => `<div class="alert"><span class="tag ${a[0]}">${a[1]}</span><span>${a[2]}</span></div>`).join('') : '<p class="muted">ไม่มีแจ้งเตือน</p>'}</div>`);
+}
+
+// ---------- ขายสินค้า (POS) ----------
+let pos = { memberId: null, general: false, amt: '', cat: null, note: '', recv: null };
+function renderPOS(root) {
+  const t = todayISO();
+  const mine = liveSales().filter(s => isoOf(s.ts) === t).sort((a, b) => b.ts - a.ts);
+  const m = pos.memberId ? memberById(pos.memberId) : null;
+  const amount = Number(pos.amt || 0) / 100;
+  const change = pos.recv != null ? pos.recv - amount : null;
+  const sub = 'กรอกเลขสมาชิกและยอดเงินที่ซื้อ ไม่ต้องเลือกสินค้าทีละรายการ';
+  root.innerHTML = shell('บันทึกยอดขาย', sub, `
+  <div class="pos">
+    <div class="grid">
+      <div class="card"><h3>1. สมาชิกผู้ซื้อ</h3>
+        <div class="row"><input class="mid" id="mid" placeholder="เลขสมาชิก" value="${esc(pos.memberId || '')}" ${pos.general ? 'disabled' : ''}>
+          <div class="mfound ${m ? '' : pos.general ? 'none' : (pos.typed ? 'bad' : 'none')}" id="mf">${m ? `<b>✓ ${esc(m.name)}${m.cls ? ` (${esc(m.cls)})` : ''}</b><small>${sharesOf(m.id)} หุ้น · ยอดซื้อสะสมปีนี้ ${baht(purchasesOf(m.id))}${m.status !== 'active' ? ' · <span class="red">สถานะ: ไม่ใช่สมาชิกปกติ</span>' : ''}</small>` : pos.general ? '<b>ลูกค้าทั่วไป</b><small>ยอดนี้ไม่นับเฉลี่ยคืน</small>' : (pos.typed ? '<b class="red">ไม่พบเลขสมาชิกนี้</b>' : '<small>พิมพ์เลขสมาชิก หรือเลือกลูกค้าทั่วไป</small>')}</div></div>
+        <div class="row" style="margin-top:12px"><span class="muted">หรือ</span><button class="pill ${pos.general ? 'on' : ''}" id="gen">ลูกค้าทั่วไป (ไม่ใช่สมาชิก)</button><button class="pill" id="find">ค้นหาจากชื่อ</button></div>
+      </div>
+      <div class="card"><h3>2. ยอดเงินที่ซื้อ</h3>
+        <div class="amt">฿ ${money(amount)}</div>
+        <div class="grid two" style="grid-template-columns:1fr 1fr">
+          <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3, 0].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="00">00</button><button data-k="bk">⌫</button></div>
+          <div><div class="muted" style="font-size:13px;margin-bottom:8px">ประเภทการซื้อ (ไม่บังคับ)</div>
+            <div class="row">${S.categories.map(c => `<button class="pill ${pos.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+            <label class="f">หมายเหตุ</label><input class="inp" id="note" placeholder="เช่น ซื้อแทนผู้ปกครอง" value="${esc(pos.note)}"></div>
+        </div>
+      </div>
+    </div>
+    <div class="grid" style="align-content:start">
+      <div class="card pay"><h3>3. รับเงินและทอน</h3>
+        <div class="kv"><b>ยอดชำระ</b><span class="big">${baht(amount, 2)}</span></div>
+        <div class="row" style="margin:12px 0">${[20, 50, 100, 500].map(v => `<button class="pill ${pos.recv === v ? 'on' : ''}" data-r="${v}">฿${v}</button>`).join('')}<button class="pill ${pos.recv === amount && amount ? 'on' : ''}" data-r="exact">พอดี</button></div>
+        <div class="kv muted"><span>รับเงิน</span><b style="color:var(--text)">${pos.recv != null ? baht(pos.recv, 2) : '–'}</b></div>
+        <div class="kv muted"><span>เงินทอน</span><b style="color:${change < 0 ? 'var(--red)' : 'var(--text)'}">${change != null ? baht(change, 2) : '–'}</b></div>
+        <button class="btn pri block" id="save" style="margin-top:10px">บันทึกยอดขาย (Enter)</button>
+        <button class="btn dan block" id="clr" style="margin-top:8px">ล้างข้อมูล</button>
+      </div>
+      <div class="card recent"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>รายการล่าสุดวันนี้</b><span class="gt" style="font-size:13px">${mine.length} รายการ · ${baht(mine.reduce((a, s) => a + s.amount, 0))}</span></div>
+        ${mine.slice(0, 8).map(s => { const mm = s.memberId && memberById(s.memberId); return `<div><span class="muted">${thTime(s.ts)}</span><span>${mm ? esc(mm.id + ' ' + mm.name) : 'ลูกค้าทั่วไป'}</span><span>${baht(s.amount, s.amount % 1 ? 2 : 0)}</span>${isTeacher() ? `<a href="#" data-void="${s.id}" class="red" style="font-size:12px">ยกเลิก</a>` : ''}</div>`; }).join('') || '<p class="muted">ยังไม่มีรายการ</p>'}
+      </div>
+    </div>
+  </div>
+  <button class="btn pri msave" id="save2">บันทึก ${baht(amount, 2)}${change != null && change >= 0 ? ' · ทอน ' + baht(change, 2) : ''}</button>`);
+  const mid = $('#mid');
+  mid.oninput = () => { const v = mid.value.trim(); const f = D.members.find(x => x.id.toLowerCase() === v.toLowerCase()); pos.memberId = f ? f.id : null; pos.typed = v; pos._mid = v; renderPOSKeep(); };
+  if (pos._mid != null && !pos.memberId) mid.value = pos._mid;
+  $('#gen').onclick = () => { pos.general = !pos.general; pos.memberId = null; pos.typed = ''; pos._mid = ''; renderPOS(root); };
+  $('#find').onclick = () => findMember(id => { pos.memberId = id; pos.general = false; pos._mid = id; renderPOS(root); });
+  $$('[data-k]').forEach(b => b.onclick = () => keyAmt(b.dataset.k));
+  $$('[data-cat]').forEach(b => b.onclick = () => { pos.cat = pos.cat === b.dataset.cat ? null : b.dataset.cat; renderPOS(root); });
+  $('#note').oninput = e => pos.note = e.target.value;
+  $$('[data-r]').forEach(b => b.onclick = () => { pos.recv = b.dataset.r === 'exact' ? amount : Number(b.dataset.r); renderPOS(root); });
+  $('#save').onclick = saveSale; $('#save2').onclick = saveSale;
+  $('#clr').onclick = () => { pos = { memberId: null, general: false, amt: '', cat: null, note: '', recv: null }; renderPOS(root); };
+  $$('[data-void]').forEach(a => a.onclick = e => { e.preventDefault(); voidSale(a.dataset.void); });
+  document.onkeydown = e => {
+    if (route() !== 'pos' || $('.modal')) return;
+    const inField = e.target.tagName === 'INPUT';
+    if (e.key === 'Enter') { e.preventDefault(); saveSale(); return; }
+    if (inField) return;
+    if (/^\d$/.test(e.key)) keyAmt(e.key); else if (e.key === 'Backspace') keyAmt('bk'); else if (e.key === '.') { /* ทศนิยมใช้ 00 */ }
+  };
+  function renderPOSKeep() { const pos0 = mid.selectionStart; renderPOS(root); const n = $('#mid'); n.focus(); n.setSelectionRange(pos0, pos0); }
+}
+function keyAmt(k) {
+  // กรอกเป็นบาท: กด 3 9 = 39.00 (เก็บภายในเป็นสตางค์)
+  let b = pos.amt ? String(Number(pos.amt) / 100) : '';
+  if (k === 'bk') b = b.slice(0, -1);
+  else if (b.length < 6) b = (b === '0' ? '' : b) + k;
+  pos.amt = b ? String(Math.round(Number(b) * 100)) : '';
+  pos.recv = null;
+  renderPOS($('#root'));
+}
+async function saveSale() {
+  const amount = Number(pos.amt || 0) / 100;
+  if (!amount) return toast('กรอกยอดเงินก่อน');
+  if (!pos.memberId && !pos.general) return toast('กรอกเลขสมาชิก หรือเลือกลูกค้าทั่วไป');
+  if (pos.recv != null && pos.recv < amount) return toast('รับเงินไม่พอ');
+  await save('sales', { id: uid(), ts: Date.now(), amount, memberId: pos.memberId, cat: pos.cat, note: pos.note.trim(), by: me.id, byName: me.name, voided: false });
+  toast(`บันทึกแล้ว ${baht(amount, 2)}${pos.recv != null ? ' · ทอน ' + baht(pos.recv - amount, 2) : ''}`);
+  pos = { memberId: null, general: false, amt: '', cat: null, note: '', recv: null };
+  renderPOS($('#root'));
+  $('#mid') && $('#mid').focus();
+}
+function voidSale(id) {
+  const s = D.sales.find(x => x.id === id);
+  modal(`<h3>ยกเลิกรายการขาย ${baht(s.amount, 2)}</h3><p class="muted">${thTime(s.ts)} · รายการจะไม่ถูกลบ แต่จะไม่นับในยอดขาย</p>
+    <label class="f">เหตุผล</label><input class="inp" id="why" placeholder="เช่น กรอกยอดผิด">
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ปิด</button><button class="btn dan" data-ok>ยกเลิกรายการ</button></div>`,
+    (m, close) => {
+      $('[data-x]', m).onclick = close;
+      $('[data-ok]', m).onclick = async () => {
+        const why = $('#why', m).value.trim(); if (!why) return toast('กรอกเหตุผล');
+        await save('sales', Object.assign({}, s, { voided: true, voidReason: why, voidBy: me.name, voidTs: Date.now() }));
+        close(); toast('ยกเลิกรายการแล้ว'); render();
+      };
+    });
+}
+function findMember(cb) {
+  modal(`<h3>ค้นหาสมาชิก</h3><input class="inp" id="q" placeholder="พิมพ์ชื่อ เลขสมาชิก หรือชั้น"><div id="res" style="margin-top:10px;max-height:50vh;overflow:auto"></div>`, (m, close) => {
+    const q = $('#q', m), res = $('#res', m);
+    const draw = () => {
+      const v = q.value.trim().toLowerCase();
+      const list = D.members.filter(x => x.status === 'active' && (!v || (x.id + ' ' + x.name + ' ' + (x.cls || '')).toLowerCase().includes(v))).slice(0, 30);
+      res.innerHTML = list.map(x => `<div class="alert" style="cursor:pointer" data-id="${esc(x.id)}"><b>${esc(x.id)}</b><span>${esc(x.name)}</span><span class="muted">${esc(x.cls || '')}</span></div>`).join('') || '<p class="muted">ไม่พบ</p>';
+      $$('[data-id]', res).forEach(d => d.onclick = () => { close(); cb(d.dataset.id); });
+    };
+    q.oninput = draw; draw(); q.focus();
+  });
+}
+
+// ---------- รายจ่าย / ซื้อสินค้า ----------
+let expUI = { filter: 'all', month: null, type: 'goods', photo: null };
+function renderExp(root) {
+  const months = [...new Set(D.expenses.map(e => e.billDate.slice(0, 7)).concat([todayISO().slice(0, 7)]))].sort().reverse();
+  expUI.month = expUI.month || months[0];
+  const inMonth = D.expenses.filter(e => e.billDate.slice(0, 7) === expUI.month);
+  const list = inMonth.filter(e => expUI.filter === 'all' || e.type === expUI.filter).sort((a, b) => b.billDate.localeCompare(a.billDate) || b.ts - a.ts);
+  const sum = a => a.reduce((x, e) => x + e.amount, 0);
+  const goods = inMonth.filter(e => e.type === 'goods'), other = inMonth.filter(e => e.type === 'other'), noPhoto = inMonth.filter(e => !e.photo);
+  const vendors = [...new Set(D.expenses.map(e => e.vendor))];
+  const mLabel = mo => thDate(mo + '-01', { month: 'long', year: 'numeric' });
+  root.innerHTML = shell('รายจ่ายและการซื้อสินค้า', 'บันทึกทุกครั้งที่จ่ายเงิน โดยอ้างอิงเลขที่และรูปบิลจากร้านค้า', `
+    <div class="grid stats">
+      <div class="card stat"><div class="l">รายจ่ายเดือนนี้</div><div class="v">${baht(sum(inMonth))}</div><div class="s">${inMonth.length} บิล · ${mLabel(expUI.month)}</div></div>
+      <div class="card stat"><div class="l">ซื้อสินค้าเข้าร้าน</div><div class="v">${baht(sum(goods))}</div><div class="s">${goods.length} บิล</div></div>
+      <div class="card stat"><div class="l">ค่าใช้จ่ายดำเนินงาน</div><div class="v">${baht(sum(other))}</div><div class="s">${other.length} บิล</div></div>
+      <div class="card stat"><div class="l">ยังไม่แนบรูปบิล</div><div class="v">${noPhoto.length} บิล</div><div class="s ${noPhoto.length ? 'red' : ''}">${noPhoto.length ? 'ควรแนบก่อนปิดเดือน' : 'ครบแล้ว'}</div></div>
+    </div>
+    <div class="grid two" style="grid-template-columns:1fr 340px;align-items:start">
+      <div><div class="row" style="margin-bottom:12px">
+        ${[['all', 'ทั้งหมด'], ['goods', 'ซื้อสินค้า'], ['other', 'ค่าใช้จ่ายอื่น']].map(f => `<button class="pill ${expUI.filter === f[0] ? 'on' : ''}" data-f="${f[0]}">${f[1]}</button>`).join('')}
+        <span class="grow"></span><select class="inp" id="mon" style="width:auto">${months.map(mo => `<option value="${mo}" ${mo === expUI.month ? 'selected' : ''}>${mLabel(mo)}</option>`).join('')}</select></div>
+        <div class="tw"><table class="t"><tr><th>วันที่</th><th>เลขที่บิล</th><th>ร้านค้า / รายการ</th><th>ประเภท</th><th class="n">ยอดเงิน</th><th>บิล</th></tr>
+        ${list.map(e => `<tr class="click" data-e="${e.id}"><td>${thDate(e.billDate, { day: 'numeric', month: 'short' })}</td><td>${esc(e.billNo || '–')}</td><td>${esc(e.vendor)}${e.desc ? ' · ' + esc(e.desc) : ''}</td><td>${e.type === 'goods' ? 'ซื้อสินค้า' : 'ค่าใช้จ่าย'}</td><td class="n">${money(e.amount, e.amount % 1 ? 2 : 0)}</td><td>${e.photo ? '<span class="tag g">มีรูปบิล</span>' : '<span class="tag a">ยังไม่แนบ</span>'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">ยังไม่มีรายการในเดือนนี้</td></tr>'}
+        ${list.length ? `<tr class="sum"><td></td><td></td><td>รวม ${list.length} บิล</td><td></td><td class="n">${money(sum(list), 0)}</td><td></td></tr>` : ''}</table></div></div>
+      <div class="card"><h3>บันทึกบิลใหม่</h3>
+        <div class="row"><div class="grow"><label class="f">วันที่ในบิล</label><input class="inp" type="date" id="bd" value="${todayISO()}"></div>
+          <div class="grow"><label class="f">เลขที่บิล</label><input class="inp" id="bn" placeholder="เช่น IV-0001"></div></div>
+        <label class="f">ร้านค้า / ผู้ขาย</label><input class="inp" id="vd" list="vlist" placeholder="เลือกหรือพิมพ์ชื่อร้าน"><datalist id="vlist">${vendors.map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+        <label class="f">ประเภทรายจ่าย</label><div class="row"><button class="pill ${expUI.type === 'goods' ? 'on' : ''}" data-t="goods">ซื้อสินค้าเข้าร้าน</button><button class="pill ${expUI.type === 'other' ? 'on' : ''}" data-t="other">ค่าใช้จ่ายอื่น</button></div>
+        <div class="row"><div class="grow"><label class="f">รายการโดยย่อ</label><input class="inp" id="ds" placeholder="เช่น นมจืด 10 ลัง"></div>
+          <div class="grow"><label class="f">ยอดเงิน (บาท)</label><input class="inp" id="am" inputmode="decimal" placeholder="0.00"></div></div>
+        <div class="drop" id="ph">${expUI.photo ? `<img class="bill" src="${expUI.photo}"><small>แตะเพื่อเปลี่ยนรูป</small>` : '<b>ถ่ายรูป / แนบรูปบิล</b><small>ใช้กล้องมือถือได้ เก็บไว้ในเครื่อง</small>'}</div>
+        <input type="file" id="phf" accept="image/*" capture="environment" hidden>
+        <button class="btn pri block" id="sv" style="margin-top:14px">บันทึกรายจ่าย</button></div>
+    </div>`);
+  $$('[data-f]').forEach(b => b.onclick = () => { expUI.filter = b.dataset.f; renderExp(root); });
+  $('#mon').onchange = e => { expUI.month = e.target.value; renderExp(root); };
+  const keep = () => ({ bd: $('#bd').value, bn: $('#bn').value, vd: $('#vd').value, ds: $('#ds').value, am: $('#am').value });
+  const restore = v => Object.entries(v).forEach(([k, x]) => $('#' + k).value = x);
+  $$('[data-t]').forEach(b => b.onclick = () => { const v = keep(); expUI.type = b.dataset.t; renderExp(root); restore(v); });
+  $('#ph').onclick = () => $('#phf').click();
+  $('#phf').onchange = async e => { const v = keep(); expUI.photo = await shrinkImage(e.target.files[0]); renderExp(root); restore(v); };
+  $('#sv').onclick = async () => {
+    const v = keep(); const amount = Number(String(v.am).replace(/,/g, ''));
+    if (!v.bd || !v.vd.trim()) return toast('กรอกวันที่และชื่อร้านค้า');
+    if (!(amount > 0)) return toast('กรอกยอดเงินให้ถูกต้อง');
+    if (v.bn.trim() && D.expenses.some(e => e.billNo === v.bn.trim() && e.vendor === v.vd.trim()) && !(await ask('มีบิลเลขนี้จากร้านนี้แล้ว บันทึกซ้ำหรือไม่?', 'บันทึกซ้ำ'))) return;
+    await save('expenses', { id: uid(), ts: Date.now(), billDate: v.bd, billNo: v.bn.trim(), vendor: v.vd.trim(), type: expUI.type, desc: v.ds.trim(), amount, photo: expUI.photo, by: me.name });
+    expUI.photo = null; expUI.month = v.bd.slice(0, 7); toast('บันทึกรายจ่ายแล้ว'); renderExp(root);
+  };
+  $$('[data-e]').forEach(r => r.onclick = () => expenseDetail(r.dataset.e));
+}
+function expenseDetail(id) {
+  const e = D.expenses.find(x => x.id === id);
+  modal(`<h3>บิล ${esc(e.billNo || '(ไม่มีเลขที่)')}</h3>
+    <div class="kv"><span class="muted">วันที่ในบิล</span><b>${thDate(e.billDate)}</b></div>
+    <div class="kv"><span class="muted">ร้านค้า</span><b>${esc(e.vendor)}</b></div>
+    <div class="kv"><span class="muted">รายการ</span><b>${esc(e.desc || '–')}</b></div>
+    <div class="kv"><span class="muted">ประเภท</span><b>${e.type === 'goods' ? 'ซื้อสินค้าเข้าร้าน' : 'ค่าใช้จ่ายอื่น'}</b></div>
+    <div class="kv"><span class="muted">ยอดเงิน</span><b>${baht(e.amount, 2)}</b></div>
+    <div class="kv"><span class="muted">ผู้บันทึก</span><b>${esc(e.by)}</b></div>
+    ${e.photo ? `<img class="bill" src="${e.photo}">` : '<div class="drop" id="ph"><b>แนบรูปบิล</b></div><input type="file" id="phf" accept="image/*" capture="environment" hidden>'}
+    <div class="row" style="justify-content:space-between;margin-top:16px"><button class="btn dan" data-del>ลบรายการ</button><button class="btn" data-x>ปิด</button></div>`,
+    (m, close) => {
+      $('[data-x]', m).onclick = close;
+      if ($('#ph', m)) { $('#ph', m).onclick = () => $('#phf', m).click(); $('#phf', m).onchange = async ev => { e.photo = await shrinkImage(ev.target.files[0]); await save('expenses', e); close(); toast('แนบรูปบิลแล้ว'); render(); }; }
+      $('[data-del]', m).onclick = async () => { close(); if (await ask('ลบรายจ่ายนี้?', 'ลบ', true)) { await tx('expenses', 'readwrite', st => st.delete(id)); D.expenses = D.expenses.filter(x => x.id !== id); toast('ลบแล้ว'); render(); } };
+    });
+}
+function shrinkImage(file) {
+  // ย่อรูปบิลให้เหลือด้านยาวไม่เกิน 1280px เพื่อประหยัดพื้นที่
+  return new Promise(res => {
+    if (!file) return res(null);
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      res(c.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = () => res(null); img.src = url;
+  });
+}
+
+// ---------- สมาชิกและหุ้น ----------
+let memUI = { q: '', type: 'all' };
+function renderMembers(root) {
+  const all = D.members;
+  const active = all.filter(m => m.status === 'active');
+  const totalShares = all.reduce((a, m) => a + sharesOf(m.id), 0);
+  const month = todayISO().slice(0, 7);
+  const prevMonth = (() => { const d = new Date(month + '-01T00:00:00'); d.setMonth(d.getMonth() - 1); return isoOf(d).slice(0, 7); })();
+  const newThis = all.filter(m => (m.joined || '').slice(0, 7) === month).length;
+  const newPrev = all.filter(m => (m.joined || '').slice(0, 7) === prevMonth).length;
+  const q = memUI.q.toLowerCase();
+  const list = all.filter(m => (memUI.type === 'all' || m.type === memUI.type) && (!q || (m.id + ' ' + m.name + ' ' + (m.cls || '')).toLowerCase().includes(q)))
+    .sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || a.id.localeCompare(b.id));
+  root.innerHTML = shell('ทะเบียนสมาชิกและหุ้น', `หุ้นละ ${S.shareValue} บาท · สมาชิกเป็นนักเรียนและครู/บุคลากร`, `
+    <div class="grid stats">
+      <div class="card stat"><div class="l">สมาชิกทั้งหมด</div><div class="v">${active.length.toLocaleString()} คน</div><div class="s">นักเรียน ${active.filter(m => m.type === 'student').length.toLocaleString()} · ครู ${active.filter(m => m.type === 'teacher').length}</div></div>
+      <div class="card stat"><div class="l">หุ้นทั้งหมด</div><div class="v">${totalShares.toLocaleString()} หุ้น</div><div class="s">เฉลี่ย ${active.length ? (totalShares / active.length).toFixed(1) : 0} หุ้นต่อคน</div></div>
+      <div class="card stat"><div class="l">มูลค่าหุ้นรวม</div><div class="v">${baht(totalShares * S.shareValue)}</div><div class="s">หุ้นละ ${S.shareValue} บาท</div></div>
+      <div class="card stat"><div class="l">สมัครใหม่เดือนนี้</div><div class="v">${newThis} คน</div><div class="s gt">เดือนก่อน ${newPrev} คน</div></div>
+    </div>
+    <div class="row" style="margin-bottom:14px"><input class="inp grow" id="q" placeholder="ค้นหาชื่อ เลขสมาชิก หรือชั้นเรียน" value="${esc(memUI.q)}" style="max-width:420px">
+      ${[['all', 'ทั้งหมด'], ['student', 'นักเรียน'], ['teacher', 'ครู']].map(f => `<button class="pill ${memUI.type === f[0] ? 'on' : ''}" data-ty="${f[0]}">${f[1]}</button>`).join('')}
+      <span class="grow"></span><button class="btn out" id="buy">ซื้อ/ถอนหุ้น</button><button class="btn pri" id="add">+ สมัครสมาชิก</button></div>
+    <div class="tw"><table class="t"><tr><th>เลขสมาชิก</th><th>ชื่อ-สกุล</th><th>ประเภท</th><th>ชั้น</th><th class="n">หุ้น</th><th class="n">มูลค่าหุ้น</th><th class="n">ยอดซื้อปีนี้</th><th>สถานะ</th></tr>
+    ${list.slice(0, 300).map(m => { const sh = sharesOf(m.id); return `<tr class="click" data-m="${esc(m.id)}"><td><b>${esc(m.id)}</b></td><td>${esc(m.name)}</td><td>${typeTag(m.type)}</td><td>${esc(m.cls || '–')}</td><td class="n">${sh}</td><td class="n">${baht(sh * S.shareValue)}</td><td class="n">${baht(purchasesOf(m.id))}</td><td>${statusTag(m.status)}</td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">ยังไม่มีสมาชิก กด "+ สมัครสมาชิก" หรือนำเข้าจากไฟล์ในหน้าตั้งค่า</td></tr>'}
+    </table></div>${list.length > 300 ? `<p class="muted">แสดง 300 จาก ${list.length} คน ใช้ช่องค้นหาเพื่อหาคนที่ต้องการ</p>` : ''}`);
+  $('#q').oninput = e => { memUI.q = e.target.value; const p = e.target.selectionStart; renderMembers(root); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
+  $$('[data-ty]').forEach(b => b.onclick = () => { memUI.type = b.dataset.ty; renderMembers(root); });
+  $('#add').onclick = () => memberForm();
+  $('#buy').onclick = () => findMember(id => shareForm(id));
+  $$('[data-m]').forEach(r => r.onclick = () => memberDetail(r.dataset.m));
+}
+function nextMemberNo() {
+  const nums = D.members.map(m => parseInt(m.id, 10)).filter(n => !isNaN(n));
+  return String(nums.length ? Math.max(...nums) + 1 : 10001);
+}
+function memberForm(m) {
+  const edit = !!m; m = m || { id: nextMemberNo(), name: '', type: 'student', cls: '', joined: todayISO(), status: 'active' };
+  modal(`<h3>${edit ? 'แก้ไขข้อมูลสมาชิก' : 'สมัครสมาชิกใหม่'}</h3>
+    <label class="f">เลขสมาชิก</label><input class="inp" id="mi" value="${esc(m.id)}" ${edit ? 'disabled' : ''}>
+    <label class="f">ชื่อ-สกุล</label><input class="inp" id="mn" value="${esc(m.name)}" placeholder="เช่น ด.ช.ธนพล ใจดี">
+    <div class="row"><div class="grow"><label class="f">ประเภท</label><select class="inp" id="mt"><option value="student" ${m.type === 'student' ? 'selected' : ''}>นักเรียน</option><option value="teacher" ${m.type === 'teacher' ? 'selected' : ''}>ครู/บุคลากร</option></select></div>
+      <div class="grow"><label class="f">ชั้น/ห้อง</label><input class="inp" id="mc" value="${esc(m.cls || '')}" placeholder="เช่น ม.2/3"></div></div>
+    ${edit ? `<label class="f">สถานะ</label><select class="inp" id="ms"><option value="active" ${m.status === 'active' ? 'selected' : ''}>ปกติ</option><option value="left" ${m.status === 'left' ? 'selected' : ''}>ลาออก</option><option value="graduated" ${m.status === 'graduated' ? 'selected' : ''}>จบการศึกษา</option></select>`
+      : `<div class="row"><div class="grow"><label class="f">ซื้อหุ้นแรกเข้า (หุ้น)</label><input class="inp" id="mq" inputmode="numeric" value="1"></div>
+      <div class="grow"><label class="f">ค่าธรรมเนียมแรกเข้า (บาท)</label><input class="inp" id="mf" inputmode="decimal" value="${S.entryFee}"></div></div>`}
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok>บันทึก</button></div>`,
+    (md, close) => {
+      $('[data-x]', md).onclick = close;
+      $('[data-ok]', md).onclick = async () => {
+        const id = $('#mi', md).value.trim(), name = $('#mn', md).value.trim();
+        if (!id || !name) return toast('กรอกเลขสมาชิกและชื่อ');
+        if (!edit && memberById(id)) return toast('เลขสมาชิกนี้มีแล้ว');
+        const rec = Object.assign({}, m, { id, name, type: $('#mt', md).value, cls: $('#mc', md).value.trim() });
+        if (edit) {
+          const ns = $('#ms', md).value;
+          if (ns !== 'active' && m.status === 'active' && sharesOf(id) > 0) {
+            close();
+            if (await ask(`${name} ยังถือหุ้น ${sharesOf(id)} หุ้น (${baht(sharesOf(id) * S.shareValue)}) ถอนหุ้นคืนทั้งหมดพร้อมเปลี่ยนสถานะหรือไม่?`, 'ถอนหุ้นคืนทั้งหมด')) {
+              const q = sharesOf(id);
+              await save('shares', { id: uid(), memberId: id, date: todayISO(), kind: 'withdraw', qty: q, amount: q * S.shareValue, by: me.name, ts: Date.now() });
+            }
+            rec.status = ns; await save('members', rec); toast('บันทึกแล้ว'); render(); return;
+          }
+          rec.status = ns;
+        } else {
+          rec.entryFee = Number($('#mf', md).value) || 0;
+          const q = parseInt($('#mq', md).value, 10) || 0;
+          await save('members', rec);
+          if (q > 0) await save('shares', { id: uid(), memberId: id, date: todayISO(), kind: 'buy', qty: q, amount: q * S.shareValue, by: me.name, ts: Date.now() });
+          close(); toast(`สมัครสมาชิก ${id} แล้ว รับเงิน ${baht(q * S.shareValue + rec.entryFee)}`); render(); return;
+        }
+        await save('members', rec); close(); toast('บันทึกแล้ว'); render();
+      };
+    });
+}
+function shareForm(id) {
+  const m = memberById(id); const held = sharesOf(id);
+  modal(`<h3>ซื้อ/ถอนหุ้น: ${esc(m.id)} ${esc(m.name)}</h3><p class="muted">ถืออยู่ ${held} หุ้น (${baht(held * S.shareValue)})</p>
+    <div class="row"><button class="pill on" data-k="buy">ซื้อหุ้นเพิ่ม</button><button class="pill" data-k="withdraw">ถอนหุ้น</button></div>
+    <label class="f">จำนวนหุ้น</label><input class="inp" id="sq" inputmode="numeric" value="1">
+    <p id="sv" class="muted"></p>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok>บันทึก</button></div>`,
+    (md, close) => {
+      let kind = 'buy';
+      const upd = () => { const q = parseInt($('#sq', md).value, 10) || 0; $('#sv', md).textContent = `${kind === 'buy' ? 'รับเงิน' : 'จ่ายคืน'} ${baht(q * S.shareValue)}`; };
+      $$('[data-k]', md).forEach(b => b.onclick = () => { kind = b.dataset.k; $$('[data-k]', md).forEach(x => x.classList.toggle('on', x === b)); upd(); });
+      $('#sq', md).oninput = upd; upd();
+      $('[data-x]', md).onclick = close;
+      $('[data-ok]', md).onclick = async () => {
+        const q = parseInt($('#sq', md).value, 10) || 0;
+        if (q <= 0) return toast('กรอกจำนวนหุ้น');
+        if (kind === 'withdraw' && q > held) return toast('ถอนเกินจำนวนที่ถือ');
+        await save('shares', { id: uid(), memberId: id, date: todayISO(), kind, qty: q, amount: q * S.shareValue, by: me.name, ts: Date.now() });
+        close(); toast('บันทึกรายการหุ้นแล้ว'); render();
+      };
+    });
+}
+function memberDetail(id) {
+  const m = memberById(id);
+  const sh = D.shares.filter(s => s.memberId === id).sort((a, b) => b.ts - a.ts);
+  const sales = liveSales().filter(s => s.memberId === id && inYear(isoOf(s.ts))).sort((a, b) => b.ts - a.ts);
+  modal(`<h3>${esc(m.id)} ${esc(m.name)}</h3>
+    <div class="row">${typeTag(m.type)} ${statusTag(m.status)} <span class="muted">${esc(m.cls || '')} · สมัคร ${thDate(m.joined)}</span></div>
+    <div class="kv" style="margin-top:12px"><span class="muted">หุ้นที่ถือ</span><b>${sharesOf(id)} หุ้น (${baht(sharesOf(id) * S.shareValue)})</b></div>
+    <div class="kv"><span class="muted">ยอดซื้อปีการศึกษา ${esc(S.yearName)}</span><b>${baht(purchasesOf(id), 2)} (${sales.length} ครั้ง)</b></div>
+    <h3 style="margin-top:16px">ประวัติหุ้น</h3>
+    ${sh.map(s => `<div class="kv"><span>${thDate(s.date)} · ${s.kind === 'buy' ? 'ซื้อ' : 'ถอน'} ${s.qty} หุ้น</span><span>${s.kind === 'buy' ? '+' : '−'}${baht(s.amount)}</span></div>`).join('') || '<p class="muted">ไม่มี</p>'}
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ปิด</button><button class="btn out" data-sh>ซื้อ/ถอนหุ้น</button><button class="btn pri" data-ed>แก้ไข</button></div>`,
+    (md, close) => {
+      $('[data-x]', md).onclick = close;
+      $('[data-sh]', md).onclick = () => { close(); shareForm(id); };
+      $('[data-ed]', md).onclick = () => { close(); memberForm(m); };
+    });
+}
+
+// ---------- ขั้นที่ 3: ปิดปี ปันผล เฉลี่ยคืน และรายงาน ----------
+const ALLOC_DEFAULT = { reservePct: 10, divRate: 5, refundRate: 3, welfare: 0, committee: 0 };
+const alloc = () => Object.assign({}, ALLOC_DEFAULT, S.alloc || {});
+const r2 = n => Math.round(n * 100) / 100;
+const closeKey = () => 'close-' + S.yearName;
+let closing = null; // ผลปิดปีที่ล็อกแล้วของปีปัจจุบัน (เก็บใน kv)
+async function loadClosing() { const kv = await dbAll('kv'); const c = kv.find(x => x.id === closeKey()); closing = c ? c.value : null; }
+
+// งบกำไรขาดทุนของปีการศึกษาปัจจุบัน
+function yearPL() {
+  const sales = liveSales().filter(s => inYear(isoOf(s.ts)));
+  const memberSales = sales.filter(s => s.memberId).reduce((a, s) => a + s.amount, 0);
+  const generalSales = sales.filter(s => !s.memberId).reduce((a, s) => a + s.amount, 0);
+  const exp = D.expenses.filter(e => inYear(e.billDate));
+  const goods = exp.filter(e => e.type === 'goods').reduce((a, e) => a + e.amount, 0);
+  const other = exp.filter(e => e.type === 'other').reduce((a, e) => a + e.amount, 0);
+  const fees = D.members.filter(m => inYear(m.joined || '')).reduce((a, m) => a + (m.entryFee || 0), 0);
+  const totalSales = memberSales + generalSales;
+  const gross = totalSales - goods;
+  const net = r2(gross - other + fees);
+  return { sales, memberSales, generalSales, totalSales, goods, gross, other, fees, net };
+}
+// หุ้นที่ถือ ณ วันสิ้นปีการศึกษา
+function sharesAt(id, iso) { return D.shares.filter(s => s.memberId === id && s.date <= iso).reduce((a, s) => a + (s.kind === 'buy' ? s.qty : -s.qty), 0); }
+
+function computeDividend() {
+  const a = alloc(), pl = yearPL();
+  const rows = D.members.map(m => {
+    const sh = sharesAt(m.id, S.yearEnd), buy = purchasesOf(m.id);
+    const div = r2(sh * S.shareValue * a.divRate / 100), ref = r2(buy * a.refundRate / 100);
+    return { id: m.id, name: m.name, cls: m.cls || '', shares: sh, div, buy, ref, total: r2(div + ref) };
+  }).filter(r => r.total > 0).sort((x, y) => x.id.localeCompare(y.id));
+  const sum = k => r2(rows.reduce((t, r) => t + r[k], 0));
+  const reserve = r2(pl.net * a.reservePct / 100);
+  const items = [
+    ['ทุนสำรอง', `${a.reservePct}%`, reserve],
+    ['เงินปันผลตามหุ้น', `${a.divRate}% ของมูลค่าหุ้น`, sum('div')],
+    ['เงินเฉลี่ยคืนตามยอดซื้อ', `${a.refundRate}% ของยอดซื้อ`, sum('ref')],
+    ['ทุนสวัสดิการนักเรียน', '–', r2(a.welfare)],
+    ['ค่าตอบแทนกรรมการ', '–', r2(a.committee)]
+  ];
+  const used = r2(items.reduce((t, i) => t + i[2], 0));
+  items.push(['ทุนสาธารณประโยชน์ (ส่วนที่เหลือ)', '–', r2(pl.net - used)]);
+  return { pl, a, rows, items, totals: { shares: rows.reduce((t, r) => t + r.shares, 0), div: sum('div'), buy: sum('buy'), ref: sum('ref'), total: sum('total') }, ok: pl.net > 0 && pl.net - used >= 0, yearName: S.yearName, yearStart: S.yearStart, yearEnd: S.yearEnd, shareValue: S.shareValue };
+}
+
+function renderDividend(root) {
+  const c = closing || computeDividend();
+  const locked = !!closing, a = c.a;
+  const allMembers = D.members.filter(m => m.status === 'active').length;
+  const paidCount = locked ? c.rows.filter(r => r.paid).length : 0;
+  root.innerHTML = shell('ปันผลและเฉลี่ยคืน', `ปีการศึกษา ${esc(c.yearName)} · ${thDate(c.yearStart)} ถึง ${thDate(c.yearEnd)} · ${locked ? '<b class="gt">ล็อกผลแล้ว</b>' : 'ฉบับร่าง ยังแก้อัตราได้'}`, `
+    <div class="row noprint" style="justify-content:flex-end;margin:-8px 0 14px"><button class="btn out" id="xls">ส่งออก Excel</button><button class="btn pri" id="prt">พิมพ์บัญชีรายชื่อรับเงิน</button><button class="btn" id="slip">พิมพ์ใบแจ้งรายบุคคล</button></div>
+    ${!c.ok && !locked ? `<div class="alert" style="background:var(--red-l)"><span class="tag r">ตรวจสอบ</span><span>${c.pl.net <= 0 ? 'ปีนี้ยังไม่มีกำไรสุทธิ จึงยังจ่ายปันผลและเฉลี่ยคืนไม่ได้' : 'ยอดจัดสรรรวมเกินกำไรสุทธิ ให้ลดอัตราปันผล เฉลี่ยคืน หรือยอดทุนอื่น'}</span></div>` : ''}
+    <div class="grid two" style="grid-template-columns:1fr 1fr;margin-bottom:16px">
+      <div class="card"><h3>จัดสรรกำไรสุทธิ ${baht(c.pl.net)}</h3>
+        ${c.items.map(i => `<div class="kv"><span class="muted">${i[0]}${i[1] !== '–' ? ` (${i[1]})` : ''}</span><b class="${i[2] < 0 ? 'red' : ''}">${baht(i[2], 2)}</b></div>`).join('')}</div>
+      <div class="card"><h3>อัตราที่ใช้คำนวณ ${locked ? '' : '(แก้ไขได้)'}</h3>
+        ${locked ? `<div class="kv"><span class="muted">ทุนสำรอง</span><b>${a.reservePct}%</b></div><div class="kv"><span class="muted">อัตราปันผลตามหุ้น</span><b class="gt">${a.divRate}%</b></div><div class="kv"><span class="muted">อัตราเฉลี่ยคืน</span><b class="gt">${a.refundRate}%</b></div>`
+        : `<div class="row"><div class="grow"><label class="f">ทุนสำรอง (%) ไม่น้อยกว่า 10</label><input class="inp" id="a_res" inputmode="decimal" value="${a.reservePct}"></div>
+           <div class="grow"><label class="f">ปันผล (% ของมูลค่าหุ้น)</label><input class="inp" id="a_div" inputmode="decimal" value="${a.divRate}"></div>
+           <div class="grow"><label class="f">เฉลี่ยคืน (% ของยอดซื้อ)</label><input class="inp" id="a_ref" inputmode="decimal" value="${a.refundRate}"></div></div>
+           <div class="row"><div class="grow"><label class="f">ทุนสวัสดิการนักเรียน (บาท)</label><input class="inp" id="a_wel" inputmode="decimal" value="${a.welfare}"></div>
+           <div class="grow"><label class="f">ค่าตอบแทนกรรมการ (บาท)</label><input class="inp" id="a_com" inputmode="decimal" value="${a.committee}"></div></div>`}
+        <div class="kv" style="margin-top:10px"><span class="muted">มูลค่าหุ้นรวม (${c.totals.shares.toLocaleString()} หุ้น)</span><b>${baht(c.totals.shares * c.shareValue)}</b></div>
+        <div class="kv"><span class="muted">ยอดซื้อรวมของสมาชิก</span><b>${baht(c.totals.buy)}</b></div>
+        <div class="row" style="margin-top:12px">${locked
+          ? `<span class="muted">ล็อกเมื่อ ${new Date(c.lockedAt).toLocaleString('th-TH')} · จ่ายแล้ว ${paidCount}/${c.rows.length} คน</span><span class="grow"></span><button class="btn" id="unlock">ปลดล็อก</button><button class="btn pri" id="newyear">เริ่มปีการศึกษาใหม่</button>`
+          : `<button class="btn out" id="calc">คำนวณใหม่</button><button class="btn pri" id="lock" ${c.ok ? '' : 'disabled'}>ล็อกผลและอนุมัติ</button>`}</div>
+      </div>
+    </div>
+    <div class="row noprint" style="margin-bottom:10px"><input class="inp" id="dq" placeholder="ค้นหาชื่อหรือเลขสมาชิก" style="max-width:360px"><span class="muted">${locked ? 'แตะที่แถวเพื่อเปลี่ยนสถานะ รอจ่าย/จ่ายแล้ว' : 'ล็อกผลก่อนจึงบันทึกการจ่ายเงินได้'}</span></div>
+    <div class="tw"><table class="t" id="dt"><tr><th>เลขสมาชิก</th><th>ชื่อ-สกุล</th><th class="n">หุ้น</th><th class="n">ปันผล</th><th class="n">ยอดซื้อ</th><th class="n">เฉลี่ยคืน</th><th class="n">รวมได้รับ</th><th>สถานะ</th></tr>
+      ${c.rows.map(r => `<tr class="${locked ? 'click' : ''}" data-pay="${esc(r.id)}" data-s="${esc((r.id + ' ' + r.name).toLowerCase())}"><td><b>${esc(r.id)}</b></td><td>${esc(r.name)}</td><td class="n">${r.shares}</td><td class="n">${money(r.div)}</td><td class="n">${money(r.buy, 0)}</td><td class="n">${money(r.ref)}</td><td class="n"><b>${money(r.total)}</b></td><td>${locked ? (r.paid ? '<span class="tag g">จ่ายแล้ว</span>' : '<span class="tag a">รอจ่าย</span>') : '<span class="tag x">ร่าง</span>'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">ยังไม่มีสมาชิกที่ได้รับปันผลหรือเฉลี่ยคืน</td></tr>'}
+      <tr class="sum"><td>รวม</td><td>${c.rows.length.toLocaleString()} คน (สมาชิกทั้งหมด ${allMembers.toLocaleString()} คน)</td><td class="n">${c.totals.shares.toLocaleString()}</td><td class="n">${money(c.totals.div)}</td><td class="n">${money(c.totals.buy, 0)}</td><td class="n">${money(c.totals.ref)}</td><td class="n">${money(c.totals.total)}</td><td></td></tr></table></div>`);
+  $('#dq').oninput = e => { const v = e.target.value.trim().toLowerCase(); $$('#dt [data-s]').forEach(tr => tr.style.display = !v || tr.dataset.s.includes(v) ? '' : 'none'); };
+  $('#xls').onclick = () => exportDividendCSV(c);
+  $('#prt').onclick = () => printDoc(payoutListHTML(c));
+  $('#slip').onclick = () => printDoc(slipsHTML(c));
+  if (!locked) {
+    const readRates = () => {
+      const v = id => Number($(id).value);
+      const n = { reservePct: v('#a_res'), divRate: v('#a_div'), refundRate: v('#a_ref'), welfare: v('#a_wel') || 0, committee: v('#a_com') || 0 };
+      if (!(n.reservePct >= 10)) { toast('ทุนสำรองต้องไม่น้อยกว่า 10%'); return false; }
+      if ([n.divRate, n.refundRate, n.welfare, n.committee].some(x => isNaN(x) || x < 0)) { toast('ตัวเลขไม่ถูกต้อง'); return false; }
+      S.alloc = n; return true;
+    };
+    $('#calc').onclick = async () => { if (readRates()) { await saveSettings(); toast('คำนวณใหม่แล้ว'); renderDividend(root); } };
+    $('#lock').onclick = async () => {
+      if (!readRates()) return; await saveSettings();
+      const fresh = computeDividend(); if (!fresh.ok) { toast('ยอดจัดสรรเกินกำไรสุทธิ'); return renderDividend(root); }
+      if (!(await ask(`ล็อกผลปีการศึกษา ${S.yearName}? กำไรสุทธิ ${baht(fresh.pl.net, 2)} จ่ายสมาชิก ${fresh.rows.length} คน รวม ${baht(fresh.totals.total, 2)}`, 'ล็อกผล'))) return;
+      fresh.lockedAt = Date.now(); fresh.lockedBy = me.name; fresh.rows.forEach(r => r.paid = false); delete fresh.pl.sales;
+      closing = fresh; await dbPut('kv', { id: closeKey(), value: fresh }); toast('ล็อกผลแล้ว'); renderDividend(root);
+    };
+  } else {
+    $$('[data-pay]').forEach(tr => tr.onclick = async () => {
+      const r = closing.rows.find(x => x.id === tr.dataset.pay); r.paid = !r.paid; r.paidAt = r.paid ? Date.now() : null;
+      await dbPut('kv', { id: closeKey(), value: closing }); renderDividend(root);
+    });
+    $('#unlock').onclick = async () => {
+      if (closing.rows.some(r => r.paid)) return toast('มีการจ่ายเงินแล้ว ปลดล็อกไม่ได้');
+      if (!(await ask('ปลดล็อกเพื่อคำนวณใหม่?', 'ปลดล็อก'))) return;
+      await tx('kv', 'readwrite', st => st.delete(closeKey())); closing = null; renderDividend(root);
+    };
+    $('#newyear').onclick = async () => {
+      const ny = String(Number(S.yearName) + 1);
+      const shift = iso => { const d = new Date(iso + 'T00:00:00'); d.setFullYear(d.getFullYear() + 1); return isoOf(d); };
+      if (!(await ask(`เริ่มปีการศึกษา ${ny} (${thDate(shift(S.yearStart))} ถึง ${thDate(shift(S.yearEnd))})? ข้อมูลปีเก่ายังเก็บไว้ และควรสำรองข้อมูลก่อน`, 'เริ่มปีใหม่'))) return;
+      Object.assign(S, { yearName: ny, yearStart: shift(S.yearStart), yearEnd: shift(S.yearEnd), sem2Start: shift(sem2()) });
+      await saveSettings(); await loadClosing(); toast(`เริ่มปีการศึกษา ${ny} แล้ว`); render();
+    };
+  }
+}
+function exportDividendCSV(c) {
+  const rows = [['เลขสมาชิก', 'ชื่อ-สกุล', 'ชั้น', 'หุ้น', 'ปันผล', 'ยอดซื้อ', 'เฉลี่ยคืน', 'รวมได้รับ', 'สถานะ']];
+  c.rows.forEach(r => rows.push([r.id, r.name, r.cls, r.shares, r.div.toFixed(2), r.buy.toFixed(2), r.ref.toFixed(2), r.total.toFixed(2), closing ? (r.paid ? 'จ่ายแล้ว' : 'รอจ่าย') : 'ร่าง']));
+  download(`ปันผลเฉลี่ยคืน-${c.yearName}.csv`, '﻿' + rows.map(r => r.map(x => /[",\n]/.test(String(x)) ? `"${String(x).replace(/"/g, '""')}"` : x).join(',')).join('\n'), 'text/csv');
+}
+
+// ---------- พิมพ์ ----------
+function printDoc(html) {
+  let p = $('#printArea'); if (!p) { p = document.createElement('div'); p.id = 'printArea'; document.body.appendChild(p); }
+  p.innerHTML = html; document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); p.innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => window.print(), 50);
+}
+const paperHead = (title, sub) => `<div class="ph"><div class="muted">สหกรณ์ร้านค้า${esc(S.school)}</div><h2>${title}</h2><div class="muted">${sub}</div></div>`;
+const signs = (list = [['ผู้จัดทำ (ครูที่ปรึกษาสหกรณ์)'], ['ผู้ตรวจสอบ'], ['ผู้อำนวยการโรงเรียน']]) => `<div class="signs">${list.map(s => `<div>ลงชื่อ ..............................<br>(..............................)<br><b>${s[0]}</b></div>`).join('')}</div>`;
+const foot = () => `<div class="pfoot">พิมพ์จากระบบสหกรณ์ร้านค้าโรงเรียน (ออฟไลน์) · ${new Date().toLocaleString('th-TH')} · โดย ${esc(me.name)}</div>`;
+const yearRange = () => `ตั้งแต่ ${thDate(S.yearStart, { day: 'numeric', month: 'long', year: 'numeric' })} ถึง ${thDate(S.yearEnd, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+
+function sem2() { return S.sem2Start || (Number(S.yearStart.slice(0, 4)) + '-11-01'); }
+function yearReportHTML() {
+  const c = closing || computeDividend(), pl = yearPL();
+  const s2 = sem2();
+  const sem = [[`ภาคเรียนที่ 1/${S.yearName}`, s => isoOf(s.ts) < s2], [`ภาคเรียนที่ 2/${S.yearName}`, s => isoOf(s.ts) >= s2]].map(([n, f]) => { const x = pl.sales.filter(f); return [n, x.length, x.reduce((a, s) => a + s.amount, 0)]; });
+  const months = {};
+  pl.sales.forEach(s => { const k = isoOf(s.ts).slice(0, 7); months[k] = months[k] || { s: 0, e: 0 }; months[k].s += s.amount; });
+  D.expenses.filter(e => inYear(e.billDate)).forEach(e => { const k = e.billDate.slice(0, 7); months[k] = months[k] || { s: 0, e: 0 }; months[k].e += e.amount; });
+  const row = (l, v, cls = '') => `<tr class="${cls}"><td>${l}</td><td class="n">${money(v)}</td></tr>`;
+  return `<div class="paper">${paperHead(`รายงานสรุปรายได้ประจำปีการศึกษา ${esc(S.yearName)}`, yearRange())}
+    <h4>1. งบกำไรขาดทุนโดยย่อ</h4><table class="t pt"><tr><th>รายการ</th><th class="n">จำนวนเงิน (บาท)</th></tr>
+      ${row('ยอดขายให้สมาชิก', pl.memberSales)}${row('ยอดขายให้บุคคลทั่วไป', pl.generalSales)}${row('รวมยอดขาย', pl.totalSales, 'sum')}
+      ${row('หัก ค่าซื้อสินค้าเข้าร้าน (ตามบิล)', pl.goods)}${row('กำไรขั้นต้น', pl.gross, 'sum')}
+      ${row('หัก ค่าใช้จ่ายอื่น (ตามบิล)', pl.other)}${pl.fees ? row('บวก รายได้ค่าธรรมเนียมแรกเข้า', pl.fees) : ''}${row('กำไรสุทธิ', pl.net, 'sum')}</table>
+    <h4>2. ยอดขายแยกตามภาคเรียน</h4><table class="t pt"><tr><th>ภาคเรียน</th><th class="n">จำนวนบิล</th><th class="n">ยอดขาย (บาท)</th></tr>
+      ${sem.map(s => `<tr><td>${s[0]}</td><td class="n">${s[1].toLocaleString()}</td><td class="n">${money(s[2])}</td></tr>`).join('')}
+      <tr class="sum"><td>รวม</td><td class="n">${pl.sales.length.toLocaleString()}</td><td class="n">${money(pl.totalSales)}</td></tr></table>
+    <h4>3. การจัดสรรกำไรสุทธิ ${closing ? '' : '<span class="tag a">ฉบับร่าง ยังไม่ล็อกผล</span>'}</h4><table class="t pt"><tr><th>รายการ</th><th class="n">อัตรา</th><th class="n">จำนวนเงิน (บาท)</th></tr>
+      ${c.items.map(i => `<tr><td>${i[0]}</td><td class="n">${i[1]}</td><td class="n">${money(i[2])}</td></tr>`).join('')}
+      <tr class="sum"><td>รวม</td><td></td><td class="n">${money(c.items.reduce((a, i) => a + i[2], 0))}</td></tr></table>
+    ${signs()}${foot()}</div>
+    <div class="paper"><div class="ph"><h2>ภาคผนวก: รายรับ-รายจ่ายรายเดือน ปีการศึกษา ${esc(S.yearName)}</h2></div>
+    <table class="t pt"><tr><th>เดือน</th><th class="n">ยอดขาย (บาท)</th><th class="n">รายจ่ายตามบิล (บาท)</th><th class="n">ส่วนต่าง (บาท)</th></tr>
+      ${Object.keys(months).sort().map(k => `<tr><td>${thDate(k + '-01', { month: 'long', year: 'numeric' })}</td><td class="n">${money(months[k].s)}</td><td class="n">${money(months[k].e)}</td><td class="n">${money(months[k].s - months[k].e)}</td></tr>`).join('')}
+      <tr class="sum"><td>รวม</td><td class="n">${money(pl.totalSales)}</td><td class="n">${money(pl.goods + pl.other)}</td><td class="n">${money(pl.totalSales - pl.goods - pl.other)}</td></tr></table>${foot()}</div>`;
+}
+function payoutListHTML(c) {
+  return `<div class="paper">${paperHead(`บัญชีรายชื่อรับเงินปันผลและเฉลี่ยคืน ปีการศึกษา ${esc(c.yearName)}`, `ปันผล ${c.a.divRate}% ของมูลค่าหุ้น · เฉลี่ยคืน ${c.a.refundRate}% ของยอดซื้อ${closing ? '' : ' · ฉบับร่าง'}`)}
+    <table class="t pt"><tr><th>ที่</th><th>เลขสมาชิก</th><th>ชื่อ-สกุล</th><th>ชั้น</th><th class="n">ปันผล</th><th class="n">เฉลี่ยคืน</th><th class="n">รวม (บาท)</th><th style="width:22%">ลายมือชื่อผู้รับเงิน</th></tr>
+    ${c.rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.id)}</td><td>${esc(r.name)}</td><td>${esc(r.cls)}</td><td class="n">${money(r.div)}</td><td class="n">${money(r.ref)}</td><td class="n"><b>${money(r.total)}</b></td><td></td></tr>`).join('')}
+    <tr class="sum"><td colspan="4">รวม ${c.rows.length} คน</td><td class="n">${money(c.totals.div)}</td><td class="n">${money(c.totals.ref)}</td><td class="n">${money(c.totals.total)}</td><td></td></tr></table>
+    ${signs([['ผู้จ่ายเงิน'], ['ผู้ตรวจสอบ'], ['ครูที่ปรึกษาสหกรณ์']])}${foot()}</div>`;
+}
+function slipsHTML(c) {
+  return `<div class="paper slips">${c.rows.map(r => `<div class="slip"><b>ใบแจ้งเงินปันผลและเฉลี่ยคืน</b><div class="muted">สหกรณ์ร้านค้า${esc(S.school)} · ปีการศึกษา ${esc(c.yearName)}</div>
+    <div class="kv"><span>${esc(r.id)} ${esc(r.name)}</span><span>${esc(r.cls)}</span></div>
+    <div class="kv"><span>หุ้น ${r.shares} หุ้น × ${c.shareValue} บาท × ${c.a.divRate}%</span><span>${money(r.div)}</span></div>
+    <div class="kv"><span>ยอดซื้อ ${money(r.buy, 0)} บาท × ${c.a.refundRate}%</span><span>${money(r.ref)}</span></div>
+    <div class="kv"><b>รวมได้รับ</b><b>${money(r.total)} บาท</b></div></div>`).join('')}</div>`;
+}
+function dailyHTML(iso) {
+  const all = D.sales.filter(s => isoOf(s.ts) === iso).sort((a, b) => a.ts - b.ts);
+  const live = all.filter(s => !s.voided), voided = all.filter(s => s.voided);
+  const sum = a => a.reduce((t, s) => t + s.amount, 0);
+  const byCashier = {}; live.forEach(s => { const k = s.byName || '–'; byCashier[k] = byCashier[k] || []; byCashier[k].push(s); });
+  return `<div class="paper">${paperHead('ใบสรุปยอดรายรับประจำวัน', thDate(iso, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}
+    <table class="t pt"><tr><th>รายการ</th><th class="n">จำนวนบิล</th><th class="n">จำนวนเงิน (บาท)</th></tr>
+      <tr><td>ขายให้สมาชิก</td><td class="n">${live.filter(s => s.memberId).length}</td><td class="n">${money(sum(live.filter(s => s.memberId)))}</td></tr>
+      <tr><td>ขายให้บุคคลทั่วไป</td><td class="n">${live.filter(s => !s.memberId).length}</td><td class="n">${money(sum(live.filter(s => !s.memberId)))}</td></tr>
+      <tr class="sum"><td>รวมรับเงินสด</td><td class="n">${live.length}</td><td class="n">${money(sum(live))}</td></tr>
+      ${voided.length ? `<tr><td class="red">รายการที่ยกเลิก (ไม่นับ)</td><td class="n">${voided.length}</td><td class="n">${money(sum(voided))}</td></tr>` : ''}</table>
+    <h4>แยกตามผู้บันทึก</h4><table class="t pt"><tr><th>ผู้บันทึก</th><th class="n">จำนวนบิล</th><th class="n">จำนวนเงิน (บาท)</th></tr>
+      ${Object.entries(byCashier).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.length}</td><td class="n">${money(sum(v))}</td></tr>`).join('') || '<tr><td colspan="3">ไม่มีรายการ</td></tr>'}</table>
+    ${voided.length ? `<h4>รายการที่ยกเลิก</h4><table class="t pt"><tr><th>เวลา</th><th>ยอด</th><th>เหตุผล</th><th>ผู้ยกเลิก</th></tr>${voided.map(s => `<tr><td>${thTime(s.ts)}</td><td>${money(s.amount)}</td><td>${esc(s.voidReason)}</td><td>${esc(s.voidBy)}</td></tr>`).join('')}</table>` : ''}
+    <p>เงินสดที่นับได้จริง ...................... บาท &nbsp; ส่วนต่าง ...................... บาท</p>
+    ${signs([['ผู้ส่งเงิน (แคชเชียร์)'], ['ผู้รับเงิน'], ['ครูที่ปรึกษาสหกรณ์']])}${foot()}</div>`;
+}
+function membersHTML() {
+  const list = [...D.members].sort((a, b) => a.id.localeCompare(b.id));
+  return `<div class="paper">${paperHead('ทะเบียนสมาชิกและหุ้น', `ณ วันที่ ${thDate(todayISO(), { day: 'numeric', month: 'long', year: 'numeric' })} · หุ้นละ ${S.shareValue} บาท`)}
+    <table class="t pt"><tr><th>ที่</th><th>เลขสมาชิก</th><th>ชื่อ-สกุล</th><th>ประเภท</th><th>ชั้น</th><th class="n">หุ้น</th><th class="n">มูลค่าหุ้น</th><th>สถานะ</th></tr>
+    ${list.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.id)}</td><td>${esc(m.name)}</td><td>${m.type === 'teacher' ? 'ครู' : 'นักเรียน'}</td><td>${esc(m.cls || '')}</td><td class="n">${sharesOf(m.id)}</td><td class="n">${money(sharesOf(m.id) * S.shareValue)}</td><td>${{ active: 'ปกติ', left: 'ลาออก', graduated: 'จบการศึกษา' }[m.status]}</td></tr>`).join('')}
+    <tr class="sum"><td colspan="5">รวม ${list.length} คน</td><td class="n">${list.reduce((a, m) => a + sharesOf(m.id), 0).toLocaleString()}</td><td class="n">${money(list.reduce((a, m) => a + sharesOf(m.id), 0) * S.shareValue)}</td><td></td></tr></table>${foot()}</div>`;
+}
+
+let repUI = { tab: 'year', day: null };
+function renderReports(root) {
+  repUI.day = repUI.day || todayISO();
+  const tabs = [['year', 'สรุปรายได้สิ้นปี'], ['daily', 'สรุปยอดรายวัน'], ['members', 'ทะเบียนสมาชิกและหุ้น']];
+  const html = repUI.tab === 'year' ? yearReportHTML() : repUI.tab === 'daily' ? dailyHTML(repUI.day) : membersHTML();
+  root.innerHTML = shell('รายงาน', 'ดูตัวอย่างก่อนพิมพ์ กระดาษ A4 · บันทึกเป็น PDF ได้จากหน้าต่างพิมพ์', `
+    <div class="row noprint" style="margin-bottom:14px">${tabs.map(t => `<button class="pill ${repUI.tab === t[0] ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}
+      ${repUI.tab === 'daily' ? `<input class="inp" type="date" id="rd" value="${repUI.day}" style="width:auto">` : ''}
+      ${repUI.tab === 'year' ? `<label class="muted" style="font-size:13px">ภาคเรียนที่ 2 เริ่ม <input class="inp" type="date" id="s2" value="${sem2()}" style="width:auto"></label>` : ''}
+      <span class="grow"></span><button class="btn pri" id="pr">พิมพ์ / บันทึก PDF</button></div>
+    <div class="preview">${html}</div>`);
+  $$('[data-tab]').forEach(b => b.onclick = () => { repUI.tab = b.dataset.tab; renderReports(root); });
+  $('#rd') && ($('#rd').onchange = e => { repUI.day = e.target.value; renderReports(root); });
+  $('#s2') && ($('#s2').onchange = async e => { S.sem2Start = e.target.value; await saveSettings(); renderReports(root); });
+  $('#pr').onclick = () => printDoc(html);
+}
+
+// ---------- ตั้งค่า ----------
+function renderSettings(root) {
+  root.innerHTML = shell('ตั้งค่า', 'ข้อมูลสหกรณ์ ผู้ใช้ และการสำรองข้อมูล', `
+    <div class="grid two" style="grid-template-columns:1fr 1fr;align-items:start">
+      <div class="card"><h3>ข้อมูลสหกรณ์</h3>
+        <label class="f">ชื่อโรงเรียน</label><input class="inp" id="s_school" value="${esc(S.school)}">
+        <div class="row"><div class="grow"><label class="f">มูลค่าหุ้นละ (บาท)</label><input class="inp" id="s_share" inputmode="decimal" value="${S.shareValue}"></div>
+          <div class="grow"><label class="f">ค่าธรรมเนียมแรกเข้า (บาท)</label><input class="inp" id="s_fee" inputmode="decimal" value="${S.entryFee}"></div></div>
+        <label class="f">ปีการศึกษา (พ.ศ.)</label><input class="inp" id="s_year" value="${esc(S.yearName)}">
+        <div class="row"><div class="grow"><label class="f">วันเริ่มปีการศึกษา</label><input class="inp" type="date" id="s_ys" value="${S.yearStart}"></div>
+          <div class="grow"><label class="f">วันสิ้นปีการศึกษา</label><input class="inp" type="date" id="s_ye" value="${S.yearEnd}"></div></div>
+        <label class="f">ประเภทการซื้อ (คั่นด้วยจุลภาค)</label><input class="inp" id="s_cat" value="${esc(S.categories.join(', '))}">
+        <button class="btn pri" id="s_save" style="margin-top:14px">บันทึกการตั้งค่า</button></div>
+      <div class="grid">
+        <div class="card"><h3>สำรองและกู้คืนข้อมูล</h3>
+          <p class="muted">สำรองล่าสุด: ${S.lastBackup ? new Date(S.lastBackup).toLocaleString('th-TH') : 'ยังไม่เคย'}. ควรสำรองทุกสัปดาห์ เก็บไฟล์ไว้ในแฟลชไดรฟ์หรือ Google Drive</p>
+          <div class="row"><button class="btn pri" id="bk">สำรองข้อมูล (ดาวน์โหลดไฟล์)</button><button class="btn" id="rs">กู้คืนจากไฟล์</button></div>
+          <input type="file" id="rf" accept=".json,application/json" hidden></div>
+        <div class="card"><h3>นำเข้า/ส่งออก</h3>
+          <p class="muted" style="font-size:13px">นำเข้าสมาชิกจากไฟล์ CSV (บันทึกจาก Excel เป็น CSV UTF-8) คอลัมน์: เลขสมาชิก, ชื่อ-สกุล, ประเภท (นักเรียน/ครู), ชั้น, จำนวนหุ้น</p>
+          <div class="row"><button class="btn" id="imp">นำเข้าสมาชิก (CSV)</button><button class="btn" id="tpl">ไฟล์ตัวอย่าง</button><button class="btn" id="exs">ส่งออกยอดขาย (CSV)</button></div>
+          <input type="file" id="cf" accept=".csv,text/csv" hidden></div>
+        <div class="card"><h3>ผู้ใช้</h3>
+          ${D.users.map(u => `<div class="kv"><span>${esc(u.name)} · ${u.role === 'teacher' ? 'ครู' : 'นักเรียน'} ${u.active ? '' : '<span class="tag x">ปิดใช้</span>'}</span><span><a href="#" data-pin="${u.id}">เปลี่ยน PIN</a>${u.id !== me.id ? ` · <a href="#" data-tog="${u.id}">${u.active ? 'ปิดใช้' : 'เปิดใช้'}</a>` : ''}</span></div>`).join('')}
+          <button class="btn out" id="nu" style="margin-top:10px">+ เพิ่มผู้ใช้</button></div>
+      </div>
+    </div>`);
+  $('#s_save').onclick = async () => {
+    const sv = Number($('#s_share').value), fee = Number($('#s_fee').value);
+    if (!(sv > 0)) return toast('มูลค่าหุ้นไม่ถูกต้อง');
+    if (sv !== S.shareValue && D.shares.length && !(await ask('เปลี่ยนมูลค่าหุ้นจะคิดมูลค่าหุ้นเดิมทั้งหมดตามราคาใหม่ ยืนยันหรือไม่?'))) return;
+    const oldYear = S.yearName;
+    Object.assign(S, { school: $('#s_school').value.trim() || S.school, shareValue: sv, entryFee: fee || 0, yearName: $('#s_year').value.trim(), yearStart: $('#s_ys').value, yearEnd: $('#s_ye').value, categories: $('#s_cat').value.split(',').map(x => x.trim()).filter(Boolean) });
+    await saveSettings(); if (oldYear !== S.yearName) await loadClosing(); toast('บันทึกการตั้งค่าแล้ว'); render();
+  };
+  $('#bk').onclick = backup;
+  $('#rs').onclick = () => $('#rf').click();
+  $('#rf').onchange = e => restoreFile(e.target.files[0]);
+  $('#imp').onclick = () => $('#cf').click();
+  $('#cf').onchange = e => importMembers(e.target.files[0]);
+  $('#tpl').onclick = () => download('ตัวอย่างสมาชิก.csv', '﻿เลขสมาชิก,ชื่อ-สกุล,ประเภท,ชั้น,จำนวนหุ้น\n10452,ด.ช.ธนพล ใจดี,นักเรียน,ม.2/3,20\nT0015,ครูสมศรี วงศ์ไทย,ครู,,100\n', 'text/csv');
+  $('#exs').onclick = () => {
+    const rows = [['วันที่', 'เวลา', 'เลขสมาชิก', 'ชื่อ', 'ยอดเงิน', 'ประเภท', 'หมายเหตุ', 'ผู้บันทึก', 'ยกเลิก', 'เหตุผลยกเลิก']];
+    [...D.sales].sort((a, b) => a.ts - b.ts).forEach(s => { const m = s.memberId && memberById(s.memberId); rows.push([isoOf(s.ts), thTime(s.ts), s.memberId || '', m ? m.name : 'ลูกค้าทั่วไป', s.amount, s.cat || '', s.note || '', s.byName || '', s.voided ? 'ใช่' : '', s.voidReason || '']); });
+    download(`ยอดขาย-${todayISO()}.csv`, '﻿' + rows.map(r => r.map(c => /[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c).join(',')).join('\n'), 'text/csv');
+  };
+  $('#nu').onclick = () => userForm();
+  $$('[data-pin]').forEach(a => a.onclick = e => { e.preventDefault(); userForm(D.users.find(u => u.id === a.dataset.pin)); });
+  $$('[data-tog]').forEach(a => a.onclick = async e => { e.preventDefault(); const u = D.users.find(x => x.id === a.dataset.tog); u.active = !u.active; await save('users', u); render(); });
+}
+function userForm(u) {
+  const edit = !!u;
+  modal(`<h3>${edit ? 'เปลี่ยน PIN: ' + esc(u.name) : 'เพิ่มผู้ใช้'}</h3>
+    ${edit ? '' : `<label class="f">ชื่อ</label><input class="inp" id="un" placeholder="เช่น ด.ญ.มานี (ม.5/1)">
+    <label class="f">บทบาท</label><select class="inp" id="ur"><option value="student">นักเรียน (บันทึกยอดขายได้อย่างเดียว)</option><option value="teacher">ครู (ใช้ได้ทุกหน้า)</option></select>`}
+    <label class="f">PIN 4–6 หลัก</label><input class="inp" id="up" inputmode="numeric" type="password" maxlength="6">
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok>บันทึก</button></div>`,
+    (md, close) => {
+      $('[data-x]', md).onclick = close;
+      $('[data-ok]', md).onclick = async () => {
+        const p = $('#up', md).value; if (!/^\d{4,6}$/.test(p)) return toast('PIN ต้องเป็นตัวเลข 4–6 หลัก');
+        if (edit) { u.pin = await hashPin(p); await save('users', u); }
+        else { const n = $('#un', md).value.trim(); if (!n) return toast('กรอกชื่อ'); await save('users', { id: uid(), name: n, role: $('#ur', md).value, pin: await hashPin(p), active: true }); }
+        close(); toast('บันทึกแล้ว'); render();
+      };
+    });
+}
+async function backup() {
+  const data = { app: 'school-coop', version: 1, exportedAt: new Date().toISOString(), settings: S };
+  for (const s of Object.keys(D)) data[s] = D[s];
+  S.lastBackup = Date.now(); data.settings = S; await saveSettings();
+  download(`สำรองสหกรณ์-${todayISO()}.json`, JSON.stringify(data));
+  toast('ดาวน์โหลดไฟล์สำรองแล้ว'); render();
+}
+async function restoreFile(file) {
+  if (!file) return;
+  let data; try { data = JSON.parse(await file.text()); } catch { return toast('ไฟล์ไม่ถูกต้อง'); }
+  if (data.app !== 'school-coop') return toast('ไม่ใช่ไฟล์สำรองของระบบนี้');
+  if (D.users.length && !(await ask(`กู้คืนข้อมูลจากไฟล์วันที่ ${new Date(data.exportedAt).toLocaleString('th-TH')}? ข้อมูลในเครื่องนี้ทั้งหมดจะถูกแทนที่`, 'กู้คืน', true))) return;
+  for (const s of Object.keys(D)) { await dbClear(s); for (const r of data[s] || []) await dbPut(s, r); }
+  await dbPut('kv', { id: 'settings', value: data.settings || {} });
+  await loadAll(); await loadClosing(); me = null; sessionStorage.removeItem('me'); toast('กู้คืนข้อมูลแล้ว กรุณาเข้าสู่ระบบ'); go(''); render();
+}
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+async function importMembers(file) {
+  if (!file) return;
+  const rows = parseCSV((await file.text()).replace(/^﻿/, ''));
+  if (rows.length && !/^\d/.test(rows[0][0].trim()) && !/^T\d/i.test(rows[0][0].trim())) rows.shift(); // หัวตาราง
+  let add = 0, skip = 0;
+  for (const r of rows) {
+    const [id, name, type, cls, q] = r.map(x => (x || '').trim());
+    if (!id || !name || memberById(id)) { skip++; continue; }
+    await save('members', { id, name, type: /ครู|บุคลากร|teacher/i.test(type) ? 'teacher' : 'student', cls, joined: todayISO(), status: 'active', entryFee: 0 });
+    const n = parseInt(q, 10); if (n > 0) await save('shares', { id: uid(), memberId: id, date: todayISO(), kind: 'buy', qty: n, amount: n * S.shareValue, by: me.name, ts: Date.now(), imported: true });
+    add++;
+  }
+  toast(`นำเข้า ${add} คน${skip ? ` · ข้าม ${skip} แถว (ซ้ำหรือข้อมูลไม่ครบ)` : ''}`); render();
+}
+
+// ---------- เริ่มต้น ----------
+const PAGES = {
+  dash: renderDash, pos: renderPOS, exp: renderExp, members: renderMembers, settings: renderSettings,
+  dividend: renderDividend, reports: renderReports
+};
+window.addEventListener('hashchange', () => { document.onkeydown = null; render(); });
+window.addEventListener('online', render); window.addEventListener('offline', render);
+(async () => {
+  idb = await openDB();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  await loadAll(); await loadClosing();
+  const sid = sessionStorage.getItem('me'); if (sid) me = D.users.find(u => u.id === sid && u.active) || null;
+  render();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+})();
