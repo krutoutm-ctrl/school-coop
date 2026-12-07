@@ -117,6 +117,8 @@ const statusTag = s => ({ active: '<span class="tag g">ปกติ</span>', lef
 // ---------- สถานะการใช้งาน ----------
 let me = null; // ผู้ใช้ที่เข้าสู่ระบบ
 const isTeacher = () => me && me.role === 'teacher';
+// โลโก้ CoopOne (กันสาดร้านค้า + เหรียญเลข 1) ใช้บนพื้นเขียว
+const LOGO = '<svg viewBox="96 96 320 320" width="72%" height="72%" aria-hidden="true"><path d="M116 116H396V166A35 35 0 0 1 326 166A35 35 0 0 1 256 166A35 35 0 0 1 186 166A35 35 0 0 1 116 166Z" fill="#fff" stroke="#fff" stroke-width="12" stroke-linejoin="round"/><path d="M140 222V384H372V222" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><circle cx="256" cy="310" r="64" fill="#FACC15"/><path d="M243 288L262 275L277 275L277 344L258 344L258 297L243 304Z" fill="#15803D" stroke="#15803D" stroke-width="5" stroke-linejoin="round"/></svg>';
 // ไอคอนเส้น (วาดเอง ไม่ต้องโหลดจากอินเทอร์เน็ต)
 const ICONS = {
   dash: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
@@ -160,7 +162,7 @@ function shell(title, sub, body) {
   const role = isTeacher() ? 'ครูที่ปรึกษา' : 'แคชเชียร์';
   const dark = document.documentElement.dataset.theme === 'dark';
   return `<div class="app">
-    <aside class="side"><div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
+    <aside class="side"><div class="brand"><div class="logo">${LOGO}</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
       <div class="navh">เมนู</div>${nav}<div class="spacer"></div>
       <div class="tip"><b>ข้อมูลอยู่ในเครื่องนี้</b>ใช้งานได้แม้ไม่มีอินเทอร์เน็ต อย่าลืมสำรองข้อมูลทุกสัปดาห์</div>
       <a class="nav" id="logout">${ic('logout')}<span>ออกจากระบบ</span></a></aside>
@@ -193,7 +195,7 @@ document.addEventListener('click', async e => {
 // ---------- ตั้งค่าครั้งแรก ----------
 function renderSetup(root) {
   root.innerHTML = `<div class="login"><div class="card">
-    <div class="brand"><div class="logo">สค</div><div><b>ยินดีต้อนรับสู่ CoopOne</b><small>ระบบสหกรณ์ร้านค้าโรงเรียน · ตั้งค่าครั้งแรก</small></div></div>
+    <div class="brand"><div class="logo">${LOGO}</div><div><b>ยินดีต้อนรับสู่ CoopOne</b><small>ระบบสหกรณ์ร้านค้าโรงเรียน · ตั้งค่าครั้งแรก</small></div></div>
     <label class="f">ชื่อโรงเรียน</label><input class="inp" id="sc" placeholder="เช่น โรงเรียนบ้านหนองบัว">
     <label class="f">ชื่อครูที่ปรึกษา (ผู้ดูแลระบบ)</label><input class="inp" id="tn" placeholder="เช่น ครูสมศรี">
     <label class="f">ตั้งรหัส PIN 4–6 หลัก</label><input class="inp" id="pin" inputmode="numeric" type="password" maxlength="6">
@@ -221,7 +223,7 @@ function renderLogin(root) {
   let sel = users.length === 1 ? users[0] : null, pin = '';
   const draw = () => {
     root.innerHTML = `<div class="login"><div class="card">
-      <div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
+      <div class="brand"><div class="logo">${LOGO}</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
       <label class="f">เลือกผู้ใช้</label><div class="row">${users.map(u => `<button class="pill ${sel && sel.id === u.id ? 'on' : ''}" data-u="${u.id}">${esc(u.name)} · ${u.role === 'teacher' ? 'ครู' : 'นักเรียน'}</button>`).join('')}</div>
       ${sel ? `<label class="f">กรอก PIN ของ ${esc(sel.name)}</label><div class="pinrow">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join('')}</div>
       <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="c">ล้าง</button><button data-k="0">0</button><button data-k="ok" style="background:var(--green);border-color:var(--green);color:#fff">เข้า</button></div>` : ''}
@@ -1192,7 +1194,7 @@ function qrSVG(text) {
   return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 }
 function cardHTML(m) {
-  return `<div class="mcard"><div class="mc-top"><span class="mc-lg">สค</span><span><b>บัตรสมาชิกสหกรณ์ร้านค้า</b><small>${esc(S.school)}</small></span></div>
+  return `<div class="mcard"><div class="mc-top"><span class="mc-lg">${LOGO}</span><span><b>บัตรสมาชิกสหกรณ์ร้านค้า</b><small>${esc(S.school)}</small></span></div>
     <div class="mc-body"><div class="mc-info"><div class="mc-nm">${esc(m.name)}</div><div class="mc-cl">${m.type === 'teacher' ? 'ครู/บุคลากร' : 'นักเรียน'}${m.cls ? ' · ชั้น ' + esc(m.cls) : ''}</div>
       <div class="mc-no">เลขสมาชิก<b>${esc(m.id)}</b></div></div><div class="mc-qr">${qrSVG(m.id)}</div></div>
     <div class="mc-ft">ยื่นบัตรนี้ทุกครั้งที่ซื้อสินค้า เพื่อสะสมยอดเฉลี่ยคืน</div></div>`;
@@ -1409,7 +1411,7 @@ window.addEventListener('hashchange', () => { document.onkeydown = null; render(
 window.addEventListener('online', render); window.addEventListener('offline', render);
 function bootMsg(title, detail) {
   const root = document.getElementById('root');
-  if (root && !me && !D.users.length) root.innerHTML = `<div class="login"><div class="card"><div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>${title}</small></div></div><p class="muted" style="font-size:14px">${detail}</p><button class="btn pri block" onclick="location.reload()">ลองอีกครั้ง</button></div></div>`;
+  if (root && !me && !D.users.length) root.innerHTML = `<div class="login"><div class="card"><div class="brand"><div class="logo">${LOGO}</div><div><b>CoopOne</b><small>${title}</small></div></div><p class="muted" style="font-size:14px">${detail}</p><button class="btn pri block" onclick="location.reload()">ลองอีกครั้ง</button></div></div>`;
 }
 (async () => {
   const slow = setTimeout(() => dbBlocked || bootMsg('เปิดฐานข้อมูลนานผิดปกติ', 'ถ้ามีหน้าต่าง CoopOne อื่นเปิดอยู่ ให้ปิดก่อน แล้วกดลองอีกครั้ง'), 8000);
