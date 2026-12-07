@@ -2,11 +2,11 @@
 'use strict';
 
 // ---------- ฐานข้อมูล ----------
-const STORES = ['kv', 'users', 'members', 'shares', 'sales', 'expenses', 'history'];
+const STORES = ['kv', 'users', 'members', 'shares', 'sales', 'expenses', 'history', 'shifts'];
 let idb;
 function openDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('school-coop', 2);
+    const r = indexedDB.open('school-coop', 3);
     r.onupgradeneeded = () => STORES.forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); });
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -25,7 +25,7 @@ const dbPut = (s, v) => tx(s, 'readwrite', st => st.put(v));
 const dbClear = s => tx(s, 'readwrite', st => st.clear());
 
 // ข้อมูลทั้งหมดอยู่ในหน่วยความจำ (ขนาดโรงเรียนเดียวรับได้สบาย)
-const D = { users: [], members: [], shares: [], sales: [], expenses: [] };
+const D = { users: [], members: [], shares: [], sales: [], expenses: [], shifts: [] };
 let S = {}; // settings
 const DEFAULTS = {
   school: 'โรงเรียน', shareValue: 10, entryFee: 5,
@@ -110,26 +110,57 @@ const statusTag = s => ({ active: '<span class="tag g">ปกติ</span>', lef
 // ---------- สถานะการใช้งาน ----------
 let me = null; // ผู้ใช้ที่เข้าสู่ระบบ
 const isTeacher = () => me && me.role === 'teacher';
+// ไอคอนเส้น (วาดเอง ไม่ต้องโหลดจากอินเทอร์เน็ต)
+const ICONS = {
+  dash: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
+  pos: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2.5l2.6 12.4a2 2 0 0 0 2 1.6h9.6a2 2 0 0 0 2-1.6L22 7H5.2"/>',
+  exp: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+  members: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>',
+  dividend: '<circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18"/><path d="M7 6h1v4"/><path d="m16.7 13.9.7.7-2.8 2.8"/>',
+  reports: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
+  settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+  cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+  pie: '<path d="M21.2 15.9A10 10 0 1 1 8 2.8"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16a3 3 0 0 1 6 0"/><path d="M14 10h5M14 14h3"/>',
+  print: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><path d="M14 7h3v3M14 14h3v3h-3zM7 14h4v3"/>',
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>'
+};
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+// ธีมสว่าง / มืด (จำไว้ในเครื่อง)
+const applyTheme = () => { document.documentElement.dataset.theme = localStorage.getItem('coop-theme') === 'dark' ? 'dark' : 'light'; };
+applyTheme();
 const NAV = [
   ['dash', 'แดชบอร์ด', true], ['pos', 'ขายสินค้า (POS)', false], ['exp', 'รายจ่าย / ซื้อสินค้า', true],
   ['members', 'สมาชิกและหุ้น', true], ['dividend', 'ปันผล / เฉลี่ยคืน', true], ['reports', 'รายงาน', true], ['settings', 'ตั้งค่า', true]
 ];
-const MOBILE = [['pos', 'ขาย'], ['members', 'สมาชิก'], ['dividend', 'ปันผล'], ['reports', 'รายงาน']];
+const MOBILE = [['dash', 'หน้าหลัก'], ['pos', 'ขาย'], ['members', 'สมาชิก'], ['dividend', 'ปันผล'], ['reports', 'รายงาน']];
 
 function route() { return (location.hash.replace('#/', '') || (isTeacher() ? 'dash' : 'pos')).split('?')[0]; }
 function go(r) { location.hash = '#/' + r; }
 
 function shell(title, sub, body) {
   const r = route();
-  const nav = NAV.filter(n => isTeacher() || !n[2]).map(n => `<a class="nav ${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${n[1]}</a>`).join('');
-  const tabs = (isTeacher() ? MOBILE : [['pos', 'ขาย']]).map(n => `<a class="${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${n[1]}</a>`).join('');
-  const role = isTeacher() ? 'ครูที่ปรึกษา (ผู้ดูแลระบบ)' : 'แคชเชียร์';
+  const nav = NAV.filter(n => isTeacher() || !n[2]).map(n => `<a class="nav ${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${ic(n[0])}<span>${n[1]}</span></a>`).join('');
+  const tabs = (isTeacher() ? MOBILE : [['pos', 'ขาย']]).map(n => `<a class="${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${ic(n[0])}<span>${n[1]}</span></a>`).join('');
+  const role = isTeacher() ? 'ครูที่ปรึกษา' : 'แคชเชียร์';
+  const dark = document.documentElement.dataset.theme === 'dark';
   return `<div class="app">
     <aside class="side"><div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
-      ${nav}<div class="spacer"></div><a class="nav" id="logout">ออกจากระบบ</a></aside>
+      <div class="navh">เมนู</div>${nav}<div class="spacer"></div>
+      <div class="tip"><b>ข้อมูลอยู่ในเครื่องนี้</b>ใช้งานได้แม้ไม่มีอินเทอร์เน็ต อย่าลืมสำรองข้อมูลทุกสัปดาห์</div>
+      <a class="nav" id="logout">${ic('logout')}<span>ออกจากระบบ</span></a></aside>
     <main class="main"><div class="head"><div><h1>${title}</h1><p>${sub}</p></div>
-      <div class="chips"><span class="off">${navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์'} · บันทึกในเครื่องแล้ว</span>
-      <span class="who" id="who" title="ออกจากระบบ"><i></i>${role}: ${esc(me.name)}</span></div></div>
+      <div class="chips"><span class="off ${navigator.onLine ? '' : 'offline'}">${navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์'} · บันทึกในเครื่องแล้ว</span>
+      <button class="iconbtn" id="theme" title="${dark ? 'โหมดสว่าง' : 'โหมดมืด'}">${ic(dark ? 'sun' : 'moon')}</button>
+      <span class="who" id="who" title="ออกจากระบบ"><i>${esc((me.name || '?').replace(/^ครู/, '').trim().charAt(0) || '?')}</i>${role}: ${esc(me.name)}</span></div></div>
       ${body}</main></div><nav class="tabs-m">${tabs}</nav>`;
 }
 function render() {
@@ -140,10 +171,17 @@ function render() {
   if (!isTeacher() && r !== 'pos') { go('pos'); return; }
   const page = PAGES[r] || PAGES.dash;
   page(root);
-  const lo = () => { me = null; sessionStorage.removeItem('me'); go(''); render(); };
-  $('#logout') && ($('#logout').onclick = lo);
-  $('#who') && ($('#who').onclick = async () => { if (await ask('ออกจากระบบ?', 'ออกจากระบบ')) lo(); });
 }
+// ปุ่มบนแถบหัว/เมนู ผูกครั้งเดียวแบบ delegation (หน้าที่วาดใหม่เองก็ยังกดได้)
+const logout = () => { me = null; sessionStorage.removeItem('me'); go(''); render(); };
+document.addEventListener('click', async e => {
+  const t = e.target.closest('#logout, #who, #theme');
+  if (!t) return;
+  e.preventDefault();
+  if (t.id === 'logout') logout();
+  else if (t.id === 'who') { if (await ask('ออกจากระบบ?', 'ออกจากระบบ')) logout(); }
+  else { localStorage.setItem('coop-theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); applyTheme(); render(); }
+});
 
 // ---------- ตั้งค่าครั้งแรก ----------
 function renderSetup(root) {
@@ -179,7 +217,7 @@ function renderLogin(root) {
       <div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
       <label class="f">เลือกผู้ใช้</label><div class="row">${users.map(u => `<button class="pill ${sel && sel.id === u.id ? 'on' : ''}" data-u="${u.id}">${esc(u.name)} · ${u.role === 'teacher' ? 'ครู' : 'นักเรียน'}</button>`).join('')}</div>
       ${sel ? `<label class="f">กรอก PIN ของ ${esc(sel.name)}</label><div class="pinrow">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join('')}</div>
-      <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="c">ล้าง</button><button data-k="0">0</button><button data-k="ok" style="background:var(--green);color:#fff">เข้า</button></div>` : ''}
+      <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="c">ล้าง</button><button data-k="0">0</button><button data-k="ok" style="background:var(--green);border-color:var(--green);color:#fff">เข้า</button></div>` : ''}
     </div></div>`;
     $$('[data-u]').forEach(b => b.onclick = () => { sel = users.find(u => u.id === b.dataset.u); pin = ''; draw(); });
     $$('[data-k]').forEach(b => b.onclick = () => key(b.dataset.k));
@@ -220,21 +258,33 @@ function renderDash(root) {
   const daysSinceBk = S.lastBackup ? (Date.now() - S.lastBackup) / 864e5 : Infinity;
   if (daysSinceBk > 7) alerts.push(['r', 'ควรสำรองข้อมูล', S.lastBackup ? `สำรองครั้งล่าสุด ${Math.floor(daysSinceBk)} วันก่อน` : 'ยังไม่เคยสำรองข้อมูล กดที่ ตั้งค่า > สำรองข้อมูล']);
   D.expenses.filter(e => !e.photo).slice(-3).forEach(e => alerts.push(['a', 'รอแนบบิล', `บิล ${e.billNo || '–'} ${e.vendor} ${baht(e.amount)} ยังไม่ได้แนบรูปบิล`]));
+  const lastSaleDay = [...new Set(sales.map(s => isoOf(s.ts)))].filter(d => d < t).sort().pop();
+  if (lastSaleDay && !shiftsOn(lastSaleDay).length) alerts.push(['a', 'ยังไม่ปิดยอด', `วันที่ ${thDate(lastSaleDay)} มียอดขายแต่ยังไม่ได้นับเงินและปิดยอด`]);
   const lastExp = [...D.expenses].sort((a, b) => b.ts - a.ts)[0];
   if (lastExp) alerts.push(['g', 'รายจ่ายล่าสุด', `${esc(lastExp.desc || lastExp.vendor)} จาก ${esc(lastExp.vendor)} ${baht(lastExp.amount)}`]);
 
-  root.innerHTML = shell('แดชบอร์ด', 'ภาพรวมการขายและสมาชิก', `${setupChecklist()}
+  const todaySum = todayS.reduce((a, s) => a + s.amount, 0);
+  const yd = new Date(t + 'T00:00:00'); yd.setDate(yd.getDate() - 1);
+  const ySum = byDay[isoOf(yd.getTime())] || 0;
+  const pct = ySum ? Math.round((todaySum - ySum) / ySum * 100) : null;
+  const delta = pct == null ? '' : `<span class="delta ${pct >= 0 ? 'up' : 'down'}">${pct >= 0 ? '▲' : '▼'} ${Math.abs(pct)}%</span>`;
+  const hr = new Date().getHours();
+  const hello = hr < 12 ? 'สวัสดีตอนเช้า' : hr < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น';
+  root.innerHTML = shell('แดชบอร์ด', 'ภาพรวมการขายและสมาชิก', `
+    <div class="hero"><div style="position:relative;z-index:1"><h2>${hello}, ${esc(me.name)}</h2><p>${thDate(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ยอดขายวันนี้</p><div class="big">${baht(todaySum)}</div></div>
+      <div class="acts"><a class="btn w" href="#/pos">${ic('pos')} ขายสินค้า</a><a class="btn" href="#/exp">${ic('exp')} บันทึกรายจ่าย</a><a class="btn" href="#/reports">${ic('reports')} รายงาน</a></div></div>
+    ${setupChecklist()}
     <div class="grid stats">
-      <div class="card stat"><div class="l">ยอดขายวันนี้</div><div class="v">${baht(todayS.reduce((a, s) => a + s.amount, 0))}</div><div class="s">${todayS.length} รายการ</div></div>
-      <div class="card stat"><div class="l">ยอดขายเดือนนี้</div><div class="v">${baht(monthSales)}</div><div class="s">${thDate(t, { month: 'long', year: 'numeric' })}</div></div>
-      <div class="card stat"><div class="l">รายจ่ายเดือนนี้</div><div class="v">${baht(monthExp)}</div><div class="s">ตามบิล</div></div>
-      <div class="card stat"><div class="l">สมาชิก</div><div class="v">${active.length.toLocaleString()} คน</div><div class="s">${D.members.reduce((a, m) => a + sharesOf(m.id), 0).toLocaleString()} หุ้น</div></div>
+      <div class="card stat"><div class="l"><span class="bdg">${ic('trend')}</span>ยอดขายวันนี้</div><div class="v">${baht(todaySum)}</div><div class="s">${delta}${todayS.length} รายการ${pct != null ? ' · เทียบเมื่อวาน' : ''}</div></div>
+      <div class="card stat c2"><div class="l"><span class="bdg">${ic('cal')}</span>ยอดขายเดือนนี้</div><div class="v">${baht(monthSales)}</div><div class="s">${thDate(t, { month: 'long', year: 'numeric' })}</div></div>
+      <div class="card stat c3"><div class="l"><span class="bdg">${ic('exp')}</span>รายจ่ายเดือนนี้</div><div class="v">${baht(monthExp)}</div><div class="s">ตามบิล · คงเหลือ ${baht(monthSales - monthExp)}</div></div>
+      <div class="card stat c4"><div class="l"><span class="bdg">${ic('members')}</span>สมาชิก</div><div class="v">${active.length.toLocaleString()} คน</div><div class="s">${D.members.reduce((a, m) => a + sharesOf(m.id), 0).toLocaleString()} หุ้น</div></div>
     </div>
     <div class="grid two" style="grid-template-columns:1.4fr 1fr">
-      <div class="card"><h3>ยอดขายล่าสุด (บาท)</h3><div class="bars">${dayKeys.map(d => `<div class="b ${d === t ? 'today' : ''}"><span>${money(byDay[d] || 0, 0)}</span><i style="height:${Math.max(2, (byDay[d] || 0) / max * 150)}px"></i><span>${thDate(d, { weekday: 'short', day: 'numeric' })}</span></div>`).join('')}</div></div>
-      <div class="card"><h3>ยอดขายวันนี้ตามประเภท</h3>${Object.keys(byCat).length ? `<table class="t"><tr><th>ประเภท</th><th class="n">รายการ</th><th class="n">ยอดเงิน</th></tr>${Object.entries(byCat).sort((a, b) => b[1].a - a[1].a).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${v.n}</td><td class="n">${baht(v.a)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มียอดขายวันนี้</p>'}</div>
+      <div class="card"><h3>${ic('chart')} ยอดขายล่าสุด (บาท)</h3><div class="bars">${dayKeys.map(d => `<div class="b ${d === t ? 'today' : ''}"><span>${money(byDay[d] || 0, 0)}</span><i style="height:${Math.max(2, (byDay[d] || 0) / max * 150)}px"></i><span>${thDate(d, { weekday: 'short', day: 'numeric' })}</span></div>`).join('')}</div></div>
+      <div class="card"><h3>${ic('pie')} ยอดขายวันนี้ตามประเภท</h3>${Object.keys(byCat).length ? `<table class="t"><tr><th>ประเภท</th><th class="n">รายการ</th><th class="n">ยอดเงิน</th></tr>${Object.entries(byCat).sort((a, b) => b[1].a - a[1].a).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${v.n}</td><td class="n">${baht(v.a)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มียอดขายวันนี้</p>'}</div>
     </div>
-    <div class="card" style="margin-top:16px"><h3>แจ้งเตือน</h3>${alerts.length ? alerts.map(a => `<div class="alert"><span class="tag ${a[0]}">${a[1]}</span><span>${a[2]}</span></div>`).join('') : '<p class="muted">ไม่มีแจ้งเตือน</p>'}</div>`);
+    <div class="card" style="margin-top:18px"><h3>${ic('bell')} แจ้งเตือน</h3>${alerts.length ? alerts.map(a => `<div class="alert"><span class="tag ${a[0]}">${a[1]}</span><span>${a[2]}</span></div>`).join('') : '<p class="muted">ไม่มีแจ้งเตือน</p>'}</div>`);
   $('#hideck') && ($('#hideck').onclick = async e => { e.preventDefault(); S.setupDone.hideChecklist = true; await saveSettings(); render(); });
 }
 
@@ -250,13 +300,13 @@ function renderPOS(root) {
   root.innerHTML = shell('บันทึกยอดขาย', sub, `
   <div class="pos">
     <div class="grid">
-      <div class="card"><h3>1. สมาชิกผู้ซื้อ</h3>
+      <div class="card"><h3><span class="step">1</span> สมาชิกผู้ซื้อ</h3>
         <div class="row"><input class="mid" id="mid" placeholder="เลขสมาชิก" value="${esc(pos.memberId || '')}" ${pos.general ? 'disabled' : ''}>
           <div class="mfound ${m ? '' : pos.general ? 'none' : (pos.typed ? 'bad' : 'none')}" id="mf">${m ? `<b>✓ ${esc(m.name)}${m.cls ? ` (${esc(m.cls)})` : ''}</b><small>${sharesOf(m.id)} หุ้น · ยอดซื้อสะสมปีนี้ ${baht(purchasesOf(m.id))}${m.status !== 'active' ? ' · <span class="red">สถานะ: ไม่ใช่สมาชิกปกติ</span>' : ''}</small>` : pos.general ? '<b>ลูกค้าทั่วไป</b><small>ยอดนี้ไม่นับเฉลี่ยคืน</small>' : (pos.typed ? '<b class="red">ไม่พบเลขสมาชิกนี้</b>' : '<small>พิมพ์เลขสมาชิก หรือเลือกลูกค้าทั่วไป</small>')}</div></div>
-        <div class="row" style="margin-top:12px"><span class="muted">หรือ</span><button class="pill ${pos.general ? 'on' : ''}" id="gen">ลูกค้าทั่วไป (ไม่ใช่สมาชิก)</button><button class="pill" id="find">ค้นหาจากชื่อ</button></div>
+        <div class="row" style="margin-top:12px"><span class="muted">หรือ</span><button class="pill ${pos.general ? 'on' : ''}" id="gen">ลูกค้าทั่วไป (ไม่ใช่สมาชิก)</button><button class="pill" id="find">ค้นหาจากชื่อ</button><button class="pill scanbtn" id="scan">${ic('scan')} สแกนบัตร</button></div>
       </div>
-      <div class="card"><h3>2. ยอดเงินที่ซื้อ</h3>
-        <div class="amt">฿ ${money(amount)}</div>
+      <div class="card"><h3><span class="step">2</span> ยอดเงินที่ซื้อ</h3>
+        <div class="amt">฿${money(amount)}</div>
         <div class="grid two" style="grid-template-columns:1fr 1fr">
           <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3, 0].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="00">00</button><button data-k="bk">⌫</button></div>
           <div><div class="muted" style="font-size:13px;margin-bottom:8px">ประเภทการซื้อ (ไม่บังคับ)</div>
@@ -266,7 +316,7 @@ function renderPOS(root) {
       </div>
     </div>
     <div class="grid" style="align-content:start">
-      <div class="card pay"><h3>3. รับเงินและทอน</h3>
+      <div class="card pay"><h3><span class="step">3</span> รับเงินและทอน</h3>
         <div class="kv"><b>ยอดชำระ</b><span class="big">${baht(amount, 2)}</span></div>
         <div class="row" style="margin:12px 0">${[20, 50, 100, 500].map(v => `<button class="pill ${pos.recv === v ? 'on' : ''}" data-r="${v}">฿${v}</button>`).join('')}<button class="pill ${pos.recv === amount && amount ? 'on' : ''}" data-r="exact">พอดี</button></div>
         <div class="kv muted"><span>รับเงิน</span><b style="color:var(--text)">${pos.recv != null ? baht(pos.recv, 2) : '–'}</b></div>
@@ -277,6 +327,7 @@ function renderPOS(root) {
       <div class="card recent"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>รายการล่าสุดวันนี้</b><span class="gt" style="font-size:13px">${mine.length} รายการ · ${baht(mine.reduce((a, s) => a + s.amount, 0))}</span></div>
         ${mine.slice(0, 8).map(s => { const mm = s.memberId && memberById(s.memberId); return `<div><span class="muted">${thTime(s.ts)}</span><span>${mm ? esc(mm.id + ' ' + mm.name) : 'ลูกค้าทั่วไป'}</span><span>${baht(s.amount, s.amount % 1 ? 2 : 0)}</span>${isTeacher() ? `<a href="#" data-void="${s.id}" class="red" style="font-size:12px">ยกเลิก</a>` : ''}</div>`; }).join('') || '<p class="muted">ยังไม่มีรายการ</p>'}
       </div>
+      ${shiftCardHTML()}
     </div>
   </div>
   <button class="btn pri msave" id="save2">บันทึก ${baht(amount, 2)}${change != null && change >= 0 ? ' · ทอน ' + baht(change, 2) : ''}</button>`);
@@ -285,6 +336,8 @@ function renderPOS(root) {
   if (pos._mid != null && !pos.memberId) mid.value = pos._mid;
   $('#gen').onclick = () => { pos.general = !pos.general; pos.memberId = null; pos.typed = ''; pos._mid = ''; renderPOS(root); };
   $('#find').onclick = () => findMember(id => { pos.memberId = id; pos.general = false; pos._mid = id; renderPOS(root); });
+  $('#scan').onclick = () => scanMember(id => { pos.memberId = id; pos.general = false; pos._mid = id; pos.typed = id; renderPOS(root); toast('พบสมาชิก ' + id); });
+  $('#shift').onclick = shiftDialog;
   $$('[data-k]').forEach(b => b.onclick = () => keyAmt(b.dataset.k));
   $$('[data-cat]').forEach(b => b.onclick = () => { pos.cat = pos.cat === b.dataset.cat ? null : b.dataset.cat; renderPOS(root); });
   $('#note').oninput = e => pos.note = e.target.value;
@@ -295,7 +348,7 @@ function renderPOS(root) {
   document.onkeydown = e => {
     if (route() !== 'pos' || $('.modal')) return;
     const inField = e.target.tagName === 'INPUT';
-    if (e.key === 'Enter') { e.preventDefault(); saveSale(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); if (e.target.id === 'mid' && !Number(pos.amt)) { e.target.blur(); return; } saveSale(); return; }
     if (inField) return;
     if (/^\d$/.test(e.key)) keyAmt(e.key); else if (e.key === 'Backspace') keyAmt('bk'); else if (e.key === '.') { /* ทศนิยมใช้ 00 */ }
   };
@@ -457,7 +510,7 @@ function renderMembers(root) {
     </div>
     <div class="row" style="margin-bottom:14px"><input class="inp grow" id="q" placeholder="ค้นหาชื่อ เลขสมาชิก หรือชั้นเรียน" value="${esc(memUI.q)}" style="max-width:420px">
       ${[['all', 'ทั้งหมด'], ['student', 'นักเรียน'], ['teacher', 'ครู']].map(f => `<button class="pill ${memUI.type === f[0] ? 'on' : ''}" data-ty="${f[0]}">${f[1]}</button>`).join('')}
-      <span class="grow"></span><button class="btn out" id="buy">ซื้อ/ถอนหุ้น</button><button class="btn pri" id="add">+ สมัครสมาชิก</button></div>
+      <span class="grow"></span><button class="btn" id="cards">${ic('card')} พิมพ์บัตรสมาชิก</button><button class="btn out" id="buy">ซื้อ/ถอนหุ้น</button><button class="btn pri" id="add">+ สมัครสมาชิก</button></div>
     <div class="tw"><table class="t"><tr><th>เลขสมาชิก</th><th>ชื่อ-สกุล</th><th>ประเภท</th><th>ชั้น</th><th class="n">หุ้น</th><th class="n">มูลค่าหุ้น</th><th class="n">ยอดซื้อปีนี้</th><th>สถานะ</th></tr>
     ${list.slice(0, 300).map(m => { const sh = sharesOf(m.id); return `<tr class="click" data-m="${esc(m.id)}"><td><b>${esc(m.id)}</b></td><td>${esc(m.name)}</td><td>${typeTag(m.type)}</td><td>${esc(m.cls || '–')}</td><td class="n">${sh}</td><td class="n">${baht(sh * S.shareValue)}</td><td class="n">${baht(purchasesOf(m.id))}</td><td>${statusTag(m.status)}</td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">ยังไม่มีสมาชิก กด "+ สมัครสมาชิก" หรือนำเข้าจากไฟล์ในหน้าตั้งค่า</td></tr>'}
     </table></div>${list.length > 300 ? `<p class="muted">แสดง 300 จาก ${list.length} คน ใช้ช่องค้นหาเพื่อหาคนที่ต้องการ</p>` : ''}`);
@@ -465,6 +518,7 @@ function renderMembers(root) {
   $$('[data-ty]').forEach(b => b.onclick = () => { memUI.type = b.dataset.ty; renderMembers(root); });
   $('#add').onclick = () => memberForm();
   $('#buy').onclick = () => findMember(id => shareForm(id));
+  $('#cards').onclick = () => cardsDialog();
   $$('[data-m]').forEach(r => r.onclick = () => memberDetail(r.dataset.m));
 }
 function nextMemberNo() {
@@ -543,10 +597,11 @@ function memberDetail(id) {
     <div class="kv"><span class="muted">ยอดซื้อปีการศึกษา ${esc(S.yearName)}</span><b>${baht(purchasesOf(id), 2)} (${sales.length} ครั้ง)</b></div>
     <h3 style="margin-top:16px">ประวัติหุ้น</h3>
     ${sh.map(s => `<div class="kv"><span>${thDate(s.date)} · ${s.kind === 'buy' ? 'ซื้อ' : 'ถอน'} ${s.qty} หุ้น</span><span>${s.kind === 'buy' ? '+' : '−'}${baht(s.amount)}</span></div>`).join('') || '<p class="muted">ไม่มี</p>'}
-    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ปิด</button><button class="btn out" data-sh>ซื้อ/ถอนหุ้น</button><button class="btn pri" data-ed>แก้ไข</button></div>`,
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ปิด</button><button class="btn" data-card>${ic('card')} พิมพ์บัตร</button><button class="btn out" data-sh>ซื้อ/ถอนหุ้น</button><button class="btn pri" data-ed>แก้ไข</button></div>`,
     (md, close) => {
       $('[data-x]', md).onclick = close;
       $('[data-sh]', md).onclick = () => { close(); shareForm(id); };
+      $('[data-card]', md).onclick = () => { close(); cardsDialog(id); };
       $('[data-ed]', md).onclick = () => { close(); memberForm(m); };
     });
 }
@@ -738,7 +793,7 @@ function dailyHTML(iso) {
     <h4>แยกตามผู้บันทึก</h4><table class="t pt"><tr><th>ผู้บันทึก</th><th class="n">จำนวนบิล</th><th class="n">จำนวนเงิน (บาท)</th></tr>
       ${Object.entries(byCashier).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.length}</td><td class="n">${money(sum(v))}</td></tr>`).join('') || '<tr><td colspan="3">ไม่มีรายการ</td></tr>'}</table>
     ${voided.length ? `<h4>รายการที่ยกเลิก</h4><table class="t pt"><tr><th>เวลา</th><th>ยอด</th><th>เหตุผล</th><th>ผู้ยกเลิก</th></tr>${voided.map(s => `<tr><td>${thTime(s.ts)}</td><td>${money(s.amount)}</td><td>${esc(s.voidReason)}</td><td>${esc(s.voidBy)}</td></tr>`).join('')}</table>` : ''}
-    <p>เงินสดที่นับได้จริง ...................... บาท &nbsp; ส่วนต่าง ...................... บาท</p>
+    ${shiftsTableHTML(iso)}
     ${signs([['ผู้ส่งเงิน (แคชเชียร์)'], ['ผู้รับเงิน'], ['ครูที่ปรึกษาสหกรณ์', 'coopTeacher']])}${foot()}</div>`;
 }
 function membersHTML() {
@@ -902,7 +957,7 @@ async function importMembers(file) {
 }
 
 // ---------- ประวัติข้อมูลอัตโนมัติ ----------
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.3.0';
 const HIST_MAX = 80, HIST_EVERY = 10 * 60e3;
 let dirty = false, lastSnap = 0;
 function markDirty() { dirty = true; }
@@ -1124,6 +1179,221 @@ const SALES_TPL = [['วันที่', 'เวลา', 'เลขสมาช
 const EXP_TPL = [['วันที่ในบิล', 'เลขที่บิล', 'ร้านค้า', 'ประเภท', 'รายการ', 'ยอดเงิน'], ['2026-12-05', 'IV-88213', 'บ.นมไทย', 'ซื้อสินค้า', 'นมจืด UHT 10 ลัง', 4560], ['01/12/2569', '', 'ร้านวัสดุ', 'ค่าใช้จ่ายอื่น', 'ถุงพลาสติก', 450]];
 
 // ---------- เริ่มต้น ----------
+// ---------- บัตรสมาชิก QR ----------
+function qrSVG(text) {
+  const q = qrcode(0, 'M'); q.addData(String(text)); q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+}
+function cardHTML(m) {
+  return `<div class="mcard"><div class="mc-top"><span class="mc-lg">สค</span><span><b>บัตรสมาชิกสหกรณ์ร้านค้า</b><small>${esc(S.school)}</small></span></div>
+    <div class="mc-body"><div class="mc-info"><div class="mc-nm">${esc(m.name)}</div><div class="mc-cl">${m.type === 'teacher' ? 'ครู/บุคลากร' : 'นักเรียน'}${m.cls ? ' · ชั้น ' + esc(m.cls) : ''}</div>
+      <div class="mc-no">เลขสมาชิก<b>${esc(m.id)}</b></div></div><div class="mc-qr">${qrSVG(m.id)}</div></div>
+    <div class="mc-ft">ยื่นบัตรนี้ทุกครั้งที่ซื้อสินค้า เพื่อสะสมยอดเฉลี่ยคืน</div></div>`;
+}
+const CARDS_PER_PAGE = 8;
+function cardsHTML(list) {
+  const pages = [];
+  for (let i = 0; i < list.length; i += CARDS_PER_PAGE) pages.push(list.slice(i, i + CARDS_PER_PAGE));
+  return pages.map((p, i) => `<div class="paper cards"><div class="cards-h">บัตรสมาชิก ${esc(S.school)} · หน้า ${i + 1}/${pages.length} · ตัดตามขอบบัตร</div><div class="cards-g">${p.map(cardHTML).join('')}</div></div>`).join('');
+}
+function cardsDialog(preset) {
+  const classes = [...new Set(D.members.filter(m => m.status === 'active' && m.cls).map(m => m.cls))].sort((a, b) => a.localeCompare(b, 'th'));
+  let mode = preset ? 'one' : 'all', cls = classes[0] || '', from = '', to = '';
+  const pick = () => {
+    const act = D.members.filter(m => m.status === 'active').sort((a, b) => a.id.localeCompare(b.id, 'th', { numeric: true }));
+    if (mode === 'one') return [memberById(preset)].filter(Boolean);
+    if (mode === 'cls') return act.filter(m => m.cls === cls);
+    if (mode === 'teacher') return act.filter(m => m.type === 'teacher');
+    if (mode === 'range') return act.filter(m => (!from || m.id.localeCompare(from, 'th', { numeric: true }) >= 0) && (!to || m.id.localeCompare(to, 'th', { numeric: true }) <= 0));
+    return act;
+  };
+  modal(`<h3>${ic('card')} พิมพ์บัตรสมาชิก</h3>
+    <p class="muted" style="font-size:13px;margin-top:-6px">กระดาษ A4 หน้าละ ${CARDS_PER_PAGE} ใบ ขนาดบัตร ATM (8.6 × 5.4 ซม.) ควรติ๊ก "กราฟิกพื้นหลัง" ในหน้าต่างพิมพ์ให้สีออก</p>
+    <div class="row" id="modes">${(preset ? [['one', 'คนนี้']] : []).concat([['all', 'สมาชิกทุกคน'], ['cls', 'ตามชั้นเรียน'], ['teacher', 'ครู/บุคลากร'], ['range', 'ช่วงเลขสมาชิก']]).map(x => `<button class="pill" data-md="${x[0]}">${x[1]}</button>`).join('')}</div>
+    <div id="opt" style="margin-top:12px"></div>
+    <div class="card" style="margin-top:14px;padding:12px;background:var(--soft);box-shadow:none"><div id="pv" class="mcard-pv"></div></div>
+    <div class="row" style="justify-content:space-between;margin-top:16px"><span class="muted" id="cnt"></span><span class="row"><button class="btn" data-x>ปิด</button><button class="btn pri" data-pr>${ic('print')} พิมพ์บัตร</button></span></div>`,
+    (md, close) => {
+      const draw = () => {
+        $$('[data-md]', md).forEach(b => b.classList.toggle('on', b.dataset.md === mode));
+        $('#opt', md).innerHTML = mode === 'cls' ? `<select class="inp" id="cl">${classes.map(c => `<option ${c === cls ? 'selected' : ''}>${esc(c)}</option>`).join('') || '<option value="">ยังไม่มีข้อมูลชั้นเรียน</option>'}</select>`
+          : mode === 'range' ? `<div class="row"><input class="inp grow" id="fr" placeholder="ตั้งแต่เลข" value="${esc(from)}"><span>ถึง</span><input class="inp grow" id="to" placeholder="ถึงเลข" value="${esc(to)}"></div>` : '';
+        $('#cl', md) && ($('#cl', md).onchange = e => { cls = e.target.value; draw(); });
+        $('#fr', md) && ($('#fr', md).onchange = e => { from = e.target.value.trim(); draw(); });
+        $('#to', md) && ($('#to', md).onchange = e => { to = e.target.value.trim(); draw(); });
+        const list = pick();
+        $('#cnt', md).textContent = `${list.length} ใบ · ${Math.ceil(list.length / CARDS_PER_PAGE)} หน้า`;
+        $('#pv', md).innerHTML = list.length ? cardHTML(list[0]) : '<p class="muted">ไม่มีสมาชิกในกลุ่มนี้</p>';
+      };
+      $$('[data-md]', md).forEach(b => b.onclick = () => { mode = b.dataset.md; draw(); });
+      $('[data-x]', md).onclick = close;
+      $('[data-pr]', md).onclick = () => { const list = pick(); if (!list.length) return toast('ไม่มีสมาชิกที่จะพิมพ์'); close(); printDoc(cardsHTML(list)); };
+      draw();
+    });
+}
+
+// ---------- สแกนบัตรด้วยกล้อง ----------
+let jsQRLoading = null;
+function loadJsQR() {
+  if (window.jsQR) return Promise.resolve();
+  return jsQRLoading = jsQRLoading || new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'lib/jsQR.min.js'; s.onload = res; s.onerror = () => { jsQRLoading = null; rej(new Error('โหลดตัวอ่าน QR ไม่ได้')); }; document.head.appendChild(s); });
+}
+function beep() {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 1200; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 120); } catch { }
+}
+function scanMember(cb) {
+  let stream = null, stopped = false, detector = null, timer = null;
+  const md = modal(`<h3>${ic('scan')} สแกนบัตรสมาชิก</h3>
+    <div class="scan"><video id="sv" playsinline muted></video><div class="scan-box"></div></div>
+    <p class="muted" id="sm" style="text-align:center;margin:10px 0 0">กำลังเปิดกล้อง...</p>
+    <div class="row" style="justify-content:space-between;margin-top:14px"><select class="inp" id="cam" style="width:auto;max-width:60%;display:none"></select><span class="grow"></span><button class="btn" data-x>ปิด</button></div>`,
+    (m, close) => { $('[data-x]', m).onclick = () => { stop(); close(); }; });
+  const msg = t => { const e = $('#sm', md); if (e) e.innerHTML = t; };
+  const stop = () => { stopped = true; clearTimeout(timer); stream && stream.getTracks().forEach(t => t.stop()); };
+  md.addEventListener('click', e => { if (e.target === md) stop(); });
+  const video = $('#sv', md), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let lastBad = '';
+  const found = text => {
+    const v = String(text || '').trim();
+    const m = D.members.find(x => x.id.toLowerCase() === v.toLowerCase());
+    if (m) { beep(); stop(); md.remove(); cb(m.id); return true; }
+    if (v !== lastBad) { lastBad = v; msg(`<span class="red">ไม่พบเลขสมาชิก "${esc(v.slice(0, 30))}"</span>`); }
+    return false;
+  };
+  const tick = async () => {
+    if (stopped) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      try {
+        if (detector) { const r = await detector.detect(video); if (r.length && found(r[0].rawValue)) return; }
+        else if (window.jsQR) {
+          const w = 480, h = Math.round(video.videoHeight * w / video.videoWidth);
+          canvas.width = w; canvas.height = h; ctx.drawImage(video, 0, 0, w, h);
+          const r = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+          if (r && r.data && found(r.data)) return;
+        }
+      } catch { }
+    }
+    timer = setTimeout(tick, 150);
+  };
+  const start = async deviceId => {
+    stream && stream.getTracks().forEach(t => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+    if (stopped) return stream.getTracks().forEach(t => t.stop());
+    video.srcObject = stream; await video.play();
+    msg('หันบัตรให้ QR อยู่ในกรอบ ระบบจะอ่านเลขสมาชิกเอง');
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const sel = $('#cam', md);
+    if (sel && cams.length > 1) {
+      const cur = stream.getVideoTracks()[0].getSettings().deviceId;
+      sel.innerHTML = cams.map((c, i) => `<option value="${esc(c.deviceId)}" ${c.deviceId === cur ? 'selected' : ''}>${esc(c.label || 'กล้อง ' + (i + 1))}</option>`).join('');
+      sel.style.display = ''; sel.onchange = () => start(sel.value).catch(e => msg('<span class="red">เปิดกล้องไม่ได้: ' + esc(e.message) + '</span>'));
+    }
+  };
+  (async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return msg('<span class="red">เครื่องหรือเบราว์เซอร์นี้ใช้กล้องไม่ได้</span> ใช้วิธีพิมพ์เลขสมาชิก หรือเครื่องสแกนแบบ USB แทน');
+    try {
+      if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] });
+      else await loadJsQR();
+      await start();
+      tick();
+    } catch (e) {
+      msg(`<span class="red">เปิดกล้องไม่ได้</span><br><small>${e && e.name === 'NotAllowedError' ? 'กรุณากดอนุญาตให้ใช้กล้อง' : e && e.name === 'NotFoundError' ? 'ไม่พบกล้องในเครื่องนี้' : esc(e && e.message || e)}</small>`);
+    }
+  })();
+}
+
+// ---------- ปิดยอดประจำวัน (นับเงินในลิ้นชัก) ----------
+const DENOMS = [1000, 500, 100, 50, 20, 10, 5, 2, 1];
+const shiftsOn = iso => D.shifts.filter(x => x.date === iso).sort((a, b) => a.ts - b.ts);
+function shiftPeriod() {
+  const t = todayISO(), prev = shiftsOn(t).pop();
+  const from = prev ? prev.ts : 0;
+  const sales = liveSales().filter(s => isoOf(s.ts) === t && s.ts > from);
+  return { date: t, from, prev, sales, cash: sales.reduce((a, s) => a + s.amount, 0) };
+}
+function shiftDialog() {
+  const p = shiftPeriod();
+  const cnt = {}; DENOMS.forEach(d => cnt[d] = '');
+  let float = S.cashFloat != null ? S.cashFloat : 0, other = '', note = '';
+  modal(`<h3>${ic('wallet')} ปิดยอด / นับเงินในลิ้นชัก</h3>
+    <p class="muted" style="font-size:13px;margin-top:-6px">${thDate(p.date, { weekday: 'long', day: 'numeric', month: 'long' })} · ${p.prev ? 'ตั้งแต่ปิดยอดครั้งก่อน ' + thTime(p.prev.ts) : 'ตั้งแต่เปิดร้านวันนี้'} ถึงตอนนี้ · ${p.sales.length} รายการ</p>
+    <div class="shift-g">
+      <div><div class="muted" style="font-size:13px;margin-bottom:6px">นับธนบัตรและเหรียญ (ใส่จำนวนใบ/เหรียญ)</div>
+        <div class="denoms">${DENOMS.map(d => `<label class="dn"><span class="dv ${d >= 20 ? 'note' : 'coin'}">${d.toLocaleString()}</span><span class="x">×</span><input class="inp" inputmode="numeric" data-dn="${d}" placeholder="0"><b data-sub="${d}">0</b></label>`).join('')}
+          <label class="dn"><span class="dv coin">อื่นๆ</span><span class="x"></span><input class="inp" inputmode="decimal" id="oth" placeholder="บาท (เช่น สตางค์)"><b></b></label></div></div>
+      <div><label class="f" style="margin-top:0">เงินทอนตั้งต้นในลิ้นชัก (บาท)</label><input class="inp" id="fl" inputmode="decimal" value="${float}">
+        <div class="sumbox">
+          <div class="kv"><span class="muted">ยอดขายเงินสดช่วงนี้</span><b>${baht(p.cash, 2)}</b></div>
+          <div class="kv"><span class="muted">+ เงินทอนตั้งต้น</span><b id="sf"></b></div>
+          <div class="kv"><span>ควรมีเงินในลิ้นชัก</span><b id="se"></b></div>
+          <div class="kv"><span>นับได้จริง</span><b id="sc"></b></div>
+          <div class="diff" id="sd"></div>
+        </div>
+        <label class="f">หมายเหตุ (ถ้าเงินเกิน/ขาด)</label><input class="inp" id="nt" placeholder="เช่น ทอนเงินเกินให้ลูกค้า"></div>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok>${ic('check')} บันทึกปิดยอด</button></div>`,
+    (md, close) => {
+      const calc = () => {
+        const counted = DENOMS.reduce((a, d) => a + d * (parseInt(cnt[d], 10) || 0), 0) + (Number(other) || 0);
+        const fl = Number(float) || 0, expected = p.cash + fl, diff = Math.round((counted - expected) * 100) / 100;
+        return { counted, fl, expected, diff };
+      };
+      const upd = () => {
+        const c = calc();
+        DENOMS.forEach(d => $(`[data-sub="${d}"]`, md).textContent = money(d * (parseInt(cnt[d], 10) || 0), 0));
+        $('#sf', md).textContent = baht(c.fl, 2); $('#se', md).textContent = baht(c.expected, 2); $('#sc', md).textContent = baht(c.counted, 2);
+        const d = $('#sd', md);
+        d.className = 'diff ' + (Math.abs(c.diff) < .005 ? 'ok' : c.diff > 0 ? 'over' : 'short');
+        d.innerHTML = Math.abs(c.diff) < .005 ? '✓ เงินตรงกับยอดขาย' : c.diff > 0 ? `เงินเกิน ${baht(c.diff, 2)}` : `เงินขาด ${baht(-c.diff, 2)}`;
+      };
+      $$('[data-dn]', md).forEach(i => i.oninput = () => { cnt[i.dataset.dn] = i.value.replace(/\D/g, ''); upd(); });
+      $$('[data-dn]', md).forEach((i, k, all) => i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); (all[k + 1] || $('#oth', md)).focus(); } });
+      $('#oth', md).oninput = e => { other = e.target.value; upd(); };
+      $('#fl', md).oninput = e => { float = e.target.value; upd(); };
+      $('#nt', md).oninput = e => { note = e.target.value; };
+      $('[data-x]', md).onclick = close;
+      $('[data-ok]', md).onclick = async () => {
+        const c = calc();
+        if (!c.counted && !(await ask('ยังไม่ได้กรอกจำนวนเงินที่นับได้ บันทึกว่านับได้ 0 บาท?', 'บันทึก'))) return;
+        if (Math.abs(c.diff) >= .005 && !note.trim()) { $('#nt', md).focus(); return toast('เงินไม่ตรง กรุณาใส่หมายเหตุ'); }
+        const rec = { id: uid(), ts: Date.now(), date: p.date, from: p.from, sales: p.sales.length, cash: p.cash, float: c.fl, counts: Object.fromEntries(DENOMS.map(d => [d, parseInt(cnt[d], 10) || 0])), other: Number(other) || 0, counted: c.counted, expected: c.expected, diff: c.diff, note: note.trim(), by: me.id, byName: me.name };
+        await save('shifts', rec);
+        if (S.cashFloat !== c.fl) { S.cashFloat = c.fl; await saveSettings(); }
+        close(); render();
+        if (await ask(`บันทึกปิดยอดแล้ว ${Math.abs(c.diff) < .005 ? 'เงินตรง' : c.diff > 0 ? 'เงินเกิน ' + baht(c.diff, 2) : 'เงินขาด ' + baht(-c.diff, 2)} · พิมพ์ใบปิดยอดหรือไม่?`, 'พิมพ์')) printDoc(shiftSlipHTML(rec));
+      };
+      upd(); $('[data-dn]', md).focus();
+    });
+}
+const diffText = d => Math.abs(d) < .005 ? 'ตรง' : d > 0 ? 'เกิน ' + money(d) : 'ขาด ' + money(-d);
+function shiftSlipHTML(r) {
+  return `<div class="paper">${paperHead('ใบปิดยอดและนับเงินสด', `${thDate(r.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${r.from ? thTime(r.from) : 'เปิดร้าน'} – ${thTime(r.ts)} น.`)}
+    <table class="t pt"><tr><th>ชนิดเงิน</th><th class="n">จำนวน</th><th class="n">เป็นเงิน (บาท)</th></tr>
+      ${DENOMS.map(d => `<tr><td>${d >= 20 ? 'ธนบัตร' : 'เหรียญ'} ${d.toLocaleString()} บาท</td><td class="n">${r.counts[d] || 0}</td><td class="n">${money(d * (r.counts[d] || 0))}</td></tr>`).join('')}
+      ${r.other ? `<tr><td>อื่นๆ</td><td class="n">–</td><td class="n">${money(r.other)}</td></tr>` : ''}
+      <tr class="sum"><td colspan="2">รวมเงินที่นับได้</td><td class="n">${money(r.counted)}</td></tr></table>
+    <h4>เทียบกับยอดที่บันทึก</h4><table class="t pt">
+      <tr><td>ยอดขายเงินสด (${r.sales} รายการ)</td><td class="n">${money(r.cash)}</td></tr>
+      <tr><td>บวก เงินทอนตั้งต้น</td><td class="n">${money(r.float)}</td></tr>
+      <tr class="sum"><td>เงินที่ควรมีในลิ้นชัก</td><td class="n">${money(r.expected)}</td></tr>
+      <tr><td>เงินที่นับได้จริง</td><td class="n">${money(r.counted)}</td></tr>
+      <tr class="sum"><td>ผลต่าง</td><td class="n">${diffText(r.diff)}</td></tr></table>
+    ${r.note ? `<p>หมายเหตุ: ${esc(r.note)}</p>` : ''}
+    ${signs([['ผู้นับเงิน (' + esc(r.byName) + ')'], ['ผู้รับเงิน'], ['ครูที่ปรึกษาสหกรณ์', 'coopTeacher']])}${foot()}</div>`;
+}
+function shiftsTableHTML(iso) {
+  const list = shiftsOn(iso);
+  if (!list.length) return '<p>เงินสดที่นับได้จริง ...................... บาท &nbsp; ส่วนต่าง ...................... บาท</p>';
+  return `<h4>การปิดยอดและนับเงินสด</h4><table class="t pt"><tr><th>เวลา</th><th>ผู้นับ</th><th class="n">ยอดขาย</th><th class="n">เงินทอนตั้งต้น</th><th class="n">ควรมี</th><th class="n">นับได้</th><th class="n">ผลต่าง</th></tr>
+    ${list.map(r => `<tr><td>${thTime(r.ts)}</td><td>${esc(r.byName)}${r.note ? `<br><small>${esc(r.note)}</small>` : ''}</td><td class="n">${money(r.cash)}</td><td class="n">${money(r.float)}</td><td class="n">${money(r.expected)}</td><td class="n">${money(r.counted)}</td><td class="n">${diffText(r.diff)}</td></tr>`).join('')}</table>`;
+}
+function shiftCardHTML() {
+  const t = todayISO(), list = shiftsOn(t), p = shiftPeriod();
+  return `<div class="card shiftc"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>${ic('wallet')} ปิดยอดวันนี้</b><span class="muted" style="font-size:13px">${list.length ? 'ปิดแล้ว ' + list.length + ' ครั้ง' : 'ยังไม่ได้ปิดยอด'}</span></div>
+    ${list.slice(-3).map(r => `<div class="kv" style="font-size:14px"><span class="muted">${thTime(r.ts)} · ${esc(r.byName)}</span><span class="tag ${Math.abs(r.diff) < .005 ? 'g' : r.diff > 0 ? 'a' : 'r'}">${diffText(r.diff)}</span></div>`).join('')}
+    <button class="btn out block" id="shift" style="margin-top:8px;padding:11px">นับเงินและปิดยอด${p.sales.length ? ` (${p.sales.length} รายการ ${baht(p.cash)})` : ''}</button></div>`;
+}
+
 const PAGES = {
   dash: renderDash, pos: renderPOS, exp: renderExp, members: renderMembers, settings: renderSettings,
   dividend: renderDividend, reports: renderReports
