@@ -210,6 +210,49 @@ img.bill{max-width:100%;border-radius:var(--r-s);border:1px solid var(--line)}
   .amt{font-size:36px}
   .mid{width:140px}
 }
+
+/* ----- สแกนบัตร ----- */
+.scanbtn{display:inline-flex;align-items:center;gap:6px;border-color:var(--green);color:var(--green-d)}
+.scanbtn .ic{width:17px;height:17px}
+.scan{position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:4/3}
+.scan video{width:100%;height:100%;object-fit:cover;display:block}
+.scan-box{position:absolute;inset:18% 24%;border-radius:16px;box-shadow:0 0 0 999px rgba(0,0,0,.35);border:3px solid #4ade80;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{border-color:#a7f3d0}}
+/* ----- ปิดยอด ----- */
+.modal .card:has(.shift-g){width:min(760px,100%)}
+.shift-g{display:grid;grid-template-columns:1.1fr 1fr;gap:20px}
+.denoms{display:grid;gap:6px}
+.dn{display:grid;grid-template-columns:64px 14px 1fr 80px;align-items:center;gap:8px}
+.dn .inp{padding:8px 10px;text-align:right}
+.dn b{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.dn .x{color:var(--muted);text-align:center}
+.dv{display:grid;place-items:center;height:34px;border-radius:8px;font-weight:700;font-size:14px}
+.dv.note{background:var(--green-l);color:var(--green-d)}
+.dv.coin{background:var(--amber-l);color:var(--amber);border-radius:999px}
+.sumbox{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px}
+.sumbox .kv b{font-variant-numeric:tabular-nums}
+.diff{margin-top:10px;padding:10px;border-radius:10px;text-align:center;font-weight:700;font-size:17px}
+.diff.ok{background:var(--green-l);color:var(--green-d)}.diff.over{background:var(--amber-l);color:var(--amber)}.diff.short{background:var(--red-l);color:var(--red)}
+.shiftc b .ic,.shiftc .row b{display:inline-flex;align-items:center;gap:6px}
+.shiftc .ic{width:18px;height:18px;color:var(--green-d)}
+@media (max-width:860px){.shift-g{grid-template-columns:1fr}}
+/* ----- บัตรสมาชิก ----- */
+.mcard{width:85.6mm;height:54mm;border-radius:3.2mm;overflow:hidden;border:.3mm solid #c9d3cd;display:flex;flex-direction:column;background:#fff;color:#14231b;font-family:'THSarabunNew','Sarabun',Tahoma,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;break-inside:avoid;line-height:1.15}
+.mc-top{background:linear-gradient(135deg,#0f6b3a,#15803d 55%,#0d9488);color:#fff;padding:2.2mm 3.5mm;display:flex;gap:2.5mm;align-items:center}
+.mc-lg{width:8.5mm;height:8.5mm;border-radius:2.2mm;background:rgba(255,255,255,.22);display:grid;place-items:center;font-weight:700;font-size:17px;flex-shrink:0}
+.mc-top b{display:block;font-size:18px;line-height:1}.mc-top small{display:block;font-size:15px;opacity:.92;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62mm}
+.mc-body{flex:1;display:flex;gap:3mm;padding:2.5mm 3.5mm 1mm;align-items:center;min-height:0}
+.mc-info{flex:1;min-width:0}
+.mc-nm{font-size:22px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-cl{font-size:16px;color:#4b5b52}
+.mc-no{font-size:15px;color:#4b5b52;margin-top:1.5mm}.mc-no b{display:block;font-size:27px;color:#0f5f30;letter-spacing:.6px;line-height:1}
+.mc-qr{width:23mm;height:23mm;flex-shrink:0;padding:1mm;background:#fff}.mc-qr svg{width:100%;height:100%;display:block}
+.mc-ft{font-size:13px;color:#6b7b72;padding:0 3.5mm 1.8mm;border-top:.2mm dashed #dfe6e2;padding-top:1mm}
+.mcard-pv{display:grid;place-items:center}
+.paper.cards{padding:10mm 12mm}
+.cards-h{text-align:center;color:#6b7280;font-size:15px;margin-bottom:5mm}
+.cards-g{display:grid;grid-template-columns:repeat(2,85.6mm);gap:6mm 8mm;justify-content:center}
+@media print{.paper.cards{padding:10mm 12mm}}
 #printArea{display:none}
 .preview{background:var(--soft);border:1px solid var(--line);border-radius:var(--r);padding:20px;overflow:auto}
 .paper{--line:#e2e6e3;--green-d:#146a31;--green-l:#e3f6e8;--green-t:#15803d;--soft:#f4f6f5;--card:#fff;--muted:#6b7280;--text:#16191a;--red:#c62828;--red-l:#fde4e4;--blue:#1e5fa8;--blue-l:#e3edfb;--amber-l:#fdf3d1;--amber:#8a6100;color:#16191a;color-scheme:light;background:#fff;width:210mm;max-width:100%;min-height:200mm;margin:0 auto 20px;padding:16mm 14mm;box-shadow:0 2px 10px rgba(0,0,0,.08);font-family:'THSarabunNew','Sarabun',Tahoma,sans-serif;font-size:18px;line-height:1.25}
