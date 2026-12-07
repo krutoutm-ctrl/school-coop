@@ -3,13 +3,20 @@
 
 // ---------- ฐานข้อมูล ----------
 const STORES = ['kv', 'users', 'members', 'shares', 'sales', 'expenses', 'history', 'shifts'];
-let idb;
+let idb, dbBlocked = false;
 function openDB() {
   return new Promise((res, rej) => {
     const r = indexedDB.open('school-coop', 3);
     r.onupgradeneeded = () => STORES.forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); });
-    r.onsuccess = () => res(r.result);
+    r.onsuccess = () => {
+      const db = r.result;
+      // มีรุ่นใหม่เปิดในอีกหน้าต่าง: ปิดฐานข้อมูลของหน้านี้แล้วโหลดใหม่ ไม่ให้รุ่นใหม่ค้าง
+      db.onversionchange = () => { db.close(); location.reload(); };
+      res(db);
+    };
     r.onerror = () => rej(r.error);
+    r.onblocked = () => (dbBlocked = true, bootMsg('กำลังอัปเดตฐานข้อมูล แต่ยังมีหน้าต่าง CoopOne รุ่นเก่าเปิดค้างอยู่',
+      'ปิดหน้าต่างหรือแท็บ CoopOne อื่นทั้งหมด (รวมถึงหน้าเว็บที่เปิดไว้) แล้วหน้านี้จะเปิดต่อเอง ถ้ายังค้าง ให้ปิด Edge/Chrome ทั้งหมดแล้วเปิดใหม่'));
   });
 }
 function tx(store, mode, fn) {
@@ -957,7 +964,7 @@ async function importMembers(file) {
 }
 
 // ---------- ประวัติข้อมูลอัตโนมัติ ----------
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.3.1';
 const HIST_MAX = 80, HIST_EVERY = 10 * 60e3;
 let dirty = false, lastSnap = 0;
 function markDirty() { dirty = true; }
@@ -1400,12 +1407,24 @@ const PAGES = {
 };
 window.addEventListener('hashchange', () => { document.onkeydown = null; render(); });
 window.addEventListener('online', render); window.addEventListener('offline', render);
+function bootMsg(title, detail) {
+  const root = document.getElementById('root');
+  if (root && !me && !D.users.length) root.innerHTML = `<div class="login"><div class="card"><div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>${title}</small></div></div><p class="muted" style="font-size:14px">${detail}</p><button class="btn pri block" onclick="location.reload()">ลองอีกครั้ง</button></div></div>`;
+}
 (async () => {
+  const slow = setTimeout(() => dbBlocked || bootMsg('เปิดฐานข้อมูลนานผิดปกติ', 'ถ้ามีหน้าต่าง CoopOne อื่นเปิดอยู่ ให้ปิดก่อน แล้วกดลองอีกครั้ง'), 8000);
+  try {
   idb = await openDB();
+  clearTimeout(slow);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   await loadAll(); await loadClosing();
   setInterval(autoSnapshot, 60e3); window.addEventListener('pagehide', () => autoSnapshot(true));
   const sid = sessionStorage.getItem('me'); if (sid) me = D.users.find(u => u.id === sid && u.active) || null;
   render();
+  } catch (e) {
+    clearTimeout(slow);
+    bootMsg('เปิดโปรแกรมไม่สำเร็จ', 'สาเหตุ: ' + String(e && e.message || e).replace(/[<>&]/g, '') + '<br>ลองปิดหน้าต่าง CoopOne อื่นทั้งหมดแล้วเปิดใหม่ ข้อมูลยังอยู่ในเครื่อง');
+    console.error(e);
+  }
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 })();
