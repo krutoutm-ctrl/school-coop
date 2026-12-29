@@ -160,7 +160,7 @@ function shell(title, sub, body) {
   const role = isTeacher() ? 'ครูที่ปรึกษา' : 'แคชเชียร์';
   const dark = document.documentElement.dataset.theme === 'dark';
   return `<div class="app">
-    <aside class="side"><div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
+    <aside class="side"><div class="brand"><div class="logo">สค</div><div><b>Coop<em>One</em></b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
       <div class="navh">เมนู</div>${nav}<div class="spacer"></div>
       <div class="tip"><b>ข้อมูลอยู่ในเครื่องนี้</b>ใช้งานได้แม้ไม่มีอินเทอร์เน็ต อย่าลืมสำรองข้อมูลทุกสัปดาห์</div>
       <a class="nav" id="logout">${ic('logout')}<span>ออกจากระบบ</span></a></aside>
@@ -221,10 +221,10 @@ function renderLogin(root) {
   let sel = users.length === 1 ? users[0] : null, pin = '';
   const draw = () => {
     root.innerHTML = `<div class="login"><div class="card">
-      <div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
+      <div class="brand"><div class="logo">สค</div><div><b>Coop<em>One</em></b><small>สหกรณ์ร้านค้า${esc(S.school)}</small></div></div>
       <label class="f">เลือกผู้ใช้</label><div class="row">${users.map(u => `<button class="pill ${sel && sel.id === u.id ? 'on' : ''}" data-u="${u.id}">${esc(u.name)} · ${u.role === 'teacher' ? 'ครู' : 'นักเรียน'}</button>`).join('')}</div>
       ${sel ? `<label class="f">กรอก PIN ของ ${esc(sel.name)}</label><div class="pinrow">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join('')}</div>
-      <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="c">ล้าง</button><button data-k="0">0</button><button data-k="ok" style="background:var(--green);border-color:var(--green);color:#fff">เข้า</button></div>` : ''}
+      <div class="kp">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="c">ล้าง</button><button data-k="0">0</button><button data-k="ok" class="ok">เข้า</button></div>` : ''}
     </div></div>`;
     $$('[data-u]').forEach(b => b.onclick = () => { sel = users.find(u => u.id === b.dataset.u); pin = ''; draw(); });
     $$('[data-k]').forEach(b => b.onclick = () => key(b.dataset.k));
@@ -327,7 +327,7 @@ function renderPOS(root) {
         <div class="kv"><b>ยอดชำระ</b><span class="big">${baht(amount, 2)}</span></div>
         <div class="row" style="margin:12px 0">${[20, 50, 100, 500].map(v => `<button class="pill ${pos.recv === v ? 'on' : ''}" data-r="${v}">฿${v}</button>`).join('')}<button class="pill ${pos.recv === amount && amount ? 'on' : ''}" data-r="exact">พอดี</button></div>
         <div class="kv muted"><span>รับเงิน</span><b style="color:var(--text)">${pos.recv != null ? baht(pos.recv, 2) : '–'}</b></div>
-        <div class="kv muted"><span>เงินทอน</span><b style="color:${change < 0 ? 'var(--red)' : 'var(--text)'}">${change != null ? baht(change, 2) : '–'}</b></div>
+        <div class="kv muted"><span>เงินทอน</span><b style="color:${change < 0 ? 'var(--danger-ink)' : 'var(--text)'}">${change != null ? baht(change, 2) : '–'}</b></div>
         <button class="btn pri block" id="save" style="margin-top:10px">บันทึกยอดขาย (Enter)</button>
         <button class="btn dan block" id="clr" style="margin-top:8px">ล้างข้อมูล</button>
       </div>
@@ -666,7 +666,7 @@ function renderDividend(root) {
   const paidCount = locked ? c.rows.filter(r => r.paid).length : 0;
   root.innerHTML = shell('ปันผลและเฉลี่ยคืน', `ปีการศึกษา ${esc(c.yearName)} · ${thDate(c.yearStart)} ถึง ${thDate(c.yearEnd)} · ${locked ? '<b class="gt">ล็อกผลแล้ว</b>' : 'ฉบับร่าง ยังแก้อัตราได้'}`, `
     <div class="row noprint" style="justify-content:flex-end;margin:-8px 0 14px"><button class="btn out" id="xls">ส่งออก Excel</button><button class="btn pri" id="prt">พิมพ์บัญชีรายชื่อรับเงิน</button><button class="btn" id="slip">พิมพ์ใบแจ้งรายบุคคล</button></div>
-    ${!c.ok && !locked ? `<div class="alert" style="background:var(--red-l)"><span class="tag r">ตรวจสอบ</span><span>${c.pl.net <= 0 ? 'ปีนี้ยังไม่มีกำไรสุทธิ จึงยังจ่ายปันผลและเฉลี่ยคืนไม่ได้' : 'ยอดจัดสรรรวมเกินกำไรสุทธิ ให้ลดอัตราปันผล เฉลี่ยคืน หรือยอดทุนอื่น'}</span></div>` : ''}
+    ${!c.ok && !locked ? `<div class="alert" style="background:var(--danger-bg);border-color:var(--danger-bd)"><span class="tag r">ตรวจสอบ</span><span>${c.pl.net <= 0 ? 'ปีนี้ยังไม่มีกำไรสุทธิ จึงยังจ่ายปันผลและเฉลี่ยคืนไม่ได้' : 'ยอดจัดสรรรวมเกินกำไรสุทธิ ให้ลดอัตราปันผล เฉลี่ยคืน หรือยอดทุนอื่น'}</span></div>` : ''}
     <div class="grid two" style="grid-template-columns:1fr 1fr;margin-bottom:16px">
       <div class="card"><h3>จัดสรรกำไรสุทธิ ${baht(c.pl.net)}</h3>
         ${c.items.map(i => `<div class="kv"><span class="muted">${i[0]}${i[1] !== '–' ? ` (${i[1]})` : ''}</span><b class="${i[2] < 0 ? 'red' : ''}">${baht(i[2], 2)}</b></div>`).join('')}</div>
@@ -964,7 +964,7 @@ async function importMembers(file) {
 }
 
 // ---------- ประวัติข้อมูลอัตโนมัติ ----------
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.4.0';
 const HIST_MAX = 80, HIST_EVERY = 10 * 60e3;
 let dirty = false, lastSnap = 0;
 function markDirty() { dirty = true; }
@@ -1095,7 +1095,7 @@ function setupChecklist() {
   const done = items.filter(i => i[0]).length;
   if (done === items.length || S.setupDone.hideChecklist) return '';
   return `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between"><h3 style="margin:0">เริ่มต้นใช้งาน (${done}/${items.length})</h3><a href="#" id="hideck" class="muted" style="font-size:13px">ซ่อน</a></div>
-    ${items.map(i => `<a class="alert" href="#/${i[2]}" style="text-decoration:none;color:inherit;margin:10px 0 0"><span class="tag ${i[0] ? 'g' : 'x'}">${i[0] ? '✓ เสร็จแล้ว' : 'ยังไม่ทำ'}</span><span>${i[1]}</span></a>`).join('')}</div>`;
+    ${items.map(i => `<a class="alert" href="#/${i[2]}" style="text-decoration:none;color:inherit;margin:10px 0 0"><span class="tag ${i[0] ? 'g' : 'x'}">${i[0] ? 'เสร็จแล้ว' : 'ยังไม่ทำ'}</span><span>${i[1]}</span></a>`).join('')}</div>`;
 }
 
 // ---------- นำเข้ารายรับ (ยอดขาย) และรายจ่ายจาก Excel/CSV ----------
@@ -1218,7 +1218,7 @@ function cardsDialog(preset) {
     <p class="muted" style="font-size:13px;margin-top:-6px">กระดาษ A4 หน้าละ ${CARDS_PER_PAGE} ใบ ขนาดบัตร ATM (8.6 × 5.4 ซม.) ควรติ๊ก "กราฟิกพื้นหลัง" ในหน้าต่างพิมพ์ให้สีออก</p>
     <div class="row" id="modes">${(preset ? [['one', 'คนนี้']] : []).concat([['all', 'สมาชิกทุกคน'], ['cls', 'ตามชั้นเรียน'], ['teacher', 'ครู/บุคลากร'], ['range', 'ช่วงเลขสมาชิก']]).map(x => `<button class="pill" data-md="${x[0]}">${x[1]}</button>`).join('')}</div>
     <div id="opt" style="margin-top:12px"></div>
-    <div class="card" style="margin-top:14px;padding:12px;background:var(--soft);box-shadow:none"><div id="pv" class="mcard-pv"></div></div>
+    <div class="card" style="margin-top:14px;padding:12px;background:var(--surface-2);box-shadow:none"><div id="pv" class="mcard-pv"></div></div>
     <div class="row" style="justify-content:space-between;margin-top:16px"><span class="muted" id="cnt"></span><span class="row"><button class="btn" data-x>ปิด</button><button class="btn pri" data-pr>${ic('print')} พิมพ์บัตร</button></span></div>`,
     (md, close) => {
       const draw = () => {
@@ -1409,7 +1409,7 @@ window.addEventListener('hashchange', () => { document.onkeydown = null; render(
 window.addEventListener('online', render); window.addEventListener('offline', render);
 function bootMsg(title, detail) {
   const root = document.getElementById('root');
-  if (root && !me && !D.users.length) root.innerHTML = `<div class="login"><div class="card"><div class="brand"><div class="logo">สค</div><div><b>CoopOne</b><small>${title}</small></div></div><p class="muted" style="font-size:14px">${detail}</p><button class="btn pri block" onclick="location.reload()">ลองอีกครั้ง</button></div></div>`;
+  if (root && !me && !D.users.length) root.innerHTML = `<div class="login"><div class="card"><div class="brand"><div class="logo">สค</div><div><b>Coop<em>One</em></b><small>${title}</small></div></div><p class="muted" style="font-size:14px">${detail}</p><button class="btn pri block" onclick="location.reload()">ลองอีกครั้ง</button></div></div>`;
 }
 (async () => {
   const slow = setTimeout(() => dbBlocked || bootMsg('เปิดฐานข้อมูลนานผิดปกติ', 'ถ้ามีหน้าต่าง CoopOne อื่นเปิดอยู่ ให้ปิดก่อน แล้วกดลองอีกครั้ง'), 8000);
