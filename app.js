@@ -138,7 +138,9 @@ const ICONS = {
   print: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
   scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><path d="M14 7h3v3M14 14h3v3h-3zM7 14h4v3"/>',
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
-  check: '<path d="M20 6 9 17l-5-5"/>'
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>'
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 // ธีมสว่าง / มืด (จำไว้ในเครื่อง)
@@ -443,7 +445,7 @@ function renderExp(root) {
         <div class="drop" id="ph">${expUI.photo ? `<img class="bill" src="${expUI.photo}"><small>แตะเพื่อเปลี่ยนรูป</small>` : '<b>ถ่ายรูป / แนบรูปบิล</b><small>ใช้กล้องมือถือได้ เก็บไว้ในเครื่อง</small>'}</div>
         <input type="file" id="phf" accept="image/*" capture="environment" hidden>
         <button class="btn pri block" id="sv" style="margin-top:14px">บันทึกรายจ่าย</button>
-        <button class="btn block" id="impx" style="margin-top:8px">นำเข้าหลายบิลจาก Excel</button><input type="file" id="impf" accept=".xlsx,.csv" hidden></div>
+        <button class="btn block" id="impx" style="margin-top:8px">นำเข้าหลายบิลจาก Excel</button></div>
     </div>`);
   $$('[data-f]').forEach(b => b.onclick = () => { expUI.filter = b.dataset.f; renderExp(root); });
   $('#mon').onchange = e => { expUI.month = e.target.value; renderExp(root); };
@@ -461,7 +463,7 @@ function renderExp(root) {
     expUI.photo = null; expUI.month = v.bd.slice(0, 7); toast('บันทึกรายจ่ายแล้ว'); renderExp(root);
   };
   $$('[data-e]').forEach(r => r.onclick = () => expenseDetail(r.dataset.e));
-  $('#impx').onclick = () => $('#impf').click(); $('#impf').onchange = e => importExpenses(e.target.files[0]);
+  $('#impx').onclick = importDialog;
 }
 function expenseDetail(id) {
   const e = D.expenses.find(x => x.id === id);
@@ -517,7 +519,7 @@ function renderMembers(root) {
     </div>
     <div class="row" style="margin-bottom:14px"><input class="inp grow" id="q" placeholder="ค้นหาชื่อ เลขสมาชิก หรือชั้นเรียน" value="${esc(memUI.q)}" style="max-width:420px">
       ${[['all', 'ทั้งหมด'], ['student', 'นักเรียน'], ['teacher', 'ครู']].map(f => `<button class="pill ${memUI.type === f[0] ? 'on' : ''}" data-ty="${f[0]}">${f[1]}</button>`).join('')}
-      <span class="grow"></span><button class="btn" id="cards">${ic('card')} พิมพ์บัตรสมาชิก</button><button class="btn out" id="buy">ซื้อ/ถอนหุ้น</button><button class="btn pri" id="add">+ สมัครสมาชิก</button></div>
+      <span class="grow"></span><button class="btn" id="impm">${ic('upload')} นำเข้า Excel</button><button class="btn" id="cards">${ic('card')} พิมพ์บัตรสมาชิก</button><button class="btn out" id="buy">ซื้อ/ถอนหุ้น</button><button class="btn pri" id="add">+ สมัครสมาชิก</button></div>
     <div class="tw"><table class="t"><tr><th>เลขสมาชิก</th><th>ชื่อ-สกุล</th><th>ประเภท</th><th>ชั้น</th><th class="n">หุ้น</th><th class="n">มูลค่าหุ้น</th><th class="n">ยอดซื้อปีนี้</th><th>สถานะ</th></tr>
     ${list.slice(0, 300).map(m => { const sh = sharesOf(m.id); return `<tr class="click" data-m="${esc(m.id)}"><td><b>${esc(m.id)}</b></td><td>${esc(m.name)}</td><td>${typeTag(m.type)}</td><td>${esc(m.cls || '–')}</td><td class="n">${sh}</td><td class="n">${baht(sh * S.shareValue)}</td><td class="n">${baht(purchasesOf(m.id))}</td><td>${statusTag(m.status)}</td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">ยังไม่มีสมาชิก กด "+ สมัครสมาชิก" หรือนำเข้าจากไฟล์ในหน้าตั้งค่า</td></tr>'}
     </table></div>${list.length > 300 ? `<p class="muted">แสดง 300 จาก ${list.length} คน ใช้ช่องค้นหาเพื่อหาคนที่ต้องการ</p>` : ''}`);
@@ -526,6 +528,7 @@ function renderMembers(root) {
   $('#add').onclick = () => memberForm();
   $('#buy').onclick = () => findMember(id => shareForm(id));
   $('#cards').onclick = () => cardsDialog();
+  $('#impm').onclick = importDialog;
   $$('[data-m]').forEach(r => r.onclick = () => memberDetail(r.dataset.m));
 }
 function nextMemberNo() {
@@ -855,14 +858,12 @@ function renderSettings(root) {
           <div class="row"><button class="btn pri" id="bk">สำรองข้อมูล (ดาวน์โหลดไฟล์)</button><button class="btn" id="rs">กู้คืนจากไฟล์</button><button class="btn" id="hist">ดูประวัติและคืนข้อมูล</button></div>
           <p class="muted" style="font-size:13px;margin-bottom:0">ระบบเก็บประวัติในเครื่องให้อัตโนมัติทุก 10 นาทีที่มีการแก้ไข สูงสุด ${HIST_MAX} ชุด</p>
           <input type="file" id="rf" accept=".json,application/json" hidden></div>
-        <div class="card"><h3>นำเข้า/ส่งออก</h3>
-          <p class="muted" style="font-size:13px">นำเข้าสมาชิกจากไฟล์ Excel (.xlsx) หรือ CSV คอลัมน์: เลขสมาชิก, ชื่อ-สกุล, ประเภท (นักเรียน/ครู), ชั้น, จำนวนหุ้น</p>
-          <div class="row"><button class="btn" id="imp">นำเข้าสมาชิก (Excel)</button><button class="btn" id="tpl">แม่แบบ Excel</button></div>
-          <p class="muted" style="font-size:13px;margin:14px 0 6px">นำเข้ารายรับ (ยอดขาย) และรายจ่ายตามบิลจาก Excel/CSV เช่น ข้อมูลจากสมุดหรือโปรแกรมเดิม ระบบข้ามรายการที่ซ้ำให้</p>
-          <div class="row"><button class="btn" id="ims">นำเข้ารายรับ</button><button class="btn" id="ime">นำเข้ารายจ่าย</button><a href="#" id="tps" style="font-size:13px">แม่แบบรายรับ</a><a href="#" id="tpe" style="font-size:13px">แม่แบบรายจ่าย</a></div>
-          <input type="file" id="sf" accept=".xlsx,.csv" hidden><input type="file" id="ef" accept=".xlsx,.csv" hidden>
-          <div class="row" style="margin-top:14px"><button class="btn" id="exs">ส่งออกยอดขาย</button><button class="btn" id="exm">ส่งออกสมาชิกและหุ้น</button><button class="btn" id="exe">ส่งออกรายจ่าย</button></div>
-          <input type="file" id="cf" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
+        <div class="card" id="impcard"><h3>นำเข้าข้อมูลจาก Excel</h3>
+          <p class="muted" style="font-size:13px;margin-top:-6px">ดาวน์โหลดแม่แบบ กรอกข้อมูล แล้วเลือกไฟล์ ระบบรู้เองว่าแต่ละแผ่นงานเป็นข้อมูลอะไร แสดงผลตรวจก่อนบันทึกทุกครั้ง และข้ามรายการที่ซ้ำให้ รับไฟล์ .xlsx และ .csv</p>
+          ${importPanelHTML()}</div>
+        <div class="card"><h3>ส่งออกเป็น Excel</h3>
+          <p class="muted" style="font-size:13px;margin-top:-6px">ไฟล์ที่ส่งออกนำกลับเข้ามาได้ด้วยปุ่มนำเข้าด้านบน เช่น แก้ชั้นเรียนหลายคนพร้อมกัน (ย้ายข้อมูลทั้งหมดไปเครื่องใหม่ให้ใช้ สำรองและกู้คืนข้อมูล)</p>
+          <div class="row"><button class="btn" data-ex="members">สมาชิก</button><button class="btn" data-ex="shares">รายการหุ้น</button><button class="btn" data-ex="sales">ยอดขาย</button><button class="btn" data-ex="expenses">รายจ่าย</button><button class="btn out" data-ex="all">${ic('download')} ทั้งหมดในไฟล์เดียว</button></div></div>
         <div class="card"><h3>เกี่ยวกับโปรแกรม</h3><p class="muted" style="margin:0"><b>CoopOne</b> ระบบสหกรณ์ร้านค้าโรงเรียน รุ่น ${APP_VERSION} · ทำงานออฟไลน์ ข้อมูลอยู่ในเครื่องนี้เท่านั้น</p></div>
         <div class="card"><h3>ผู้ใช้</h3>
           ${D.users.map(u => `<div class="kv"><span>${esc(u.name)} · ${u.role === 'teacher' ? 'ครู' : 'นักเรียน'} ${u.active ? '' : '<span class="tag x">ปิดใช้</span>'}</span><span><a href="#" data-pin="${u.id}">เปลี่ยน PIN</a>${u.id !== me.id ? ` · <a href="#" data-tog="${u.id}">${u.active ? 'ปิดใช้' : 'เปิดใช้'}</a>` : ''}</span></div>`).join('')}
@@ -881,21 +882,13 @@ function renderSettings(root) {
   $('#bk').onclick = backup;
   $('#rs').onclick = () => $('#rf').click();
   $('#rf').onchange = e => restoreFile(e.target.files[0]);
-  $('#imp').onclick = () => $('#cf').click();
-  $('#cf').onchange = e => importMembers(e.target.files[0]);
-  $('#tpl').onclick = () => downloadXlsx('แม่แบบนำเข้าสมาชิก.xlsx', 'สมาชิก', [['เลขสมาชิก', 'ชื่อ-สกุล', 'ประเภท', 'ชั้น', 'จำนวนหุ้น'], ['10452', 'ด.ช.ธนพล ใจดี', 'นักเรียน', 'ม.2/3', 20], ['T0015', 'ครูสมศรี วงศ์ไทย', 'ครู', '', 100]]);
-  $('#exs').onclick = () => {
-    const rows = [['วันที่', 'เวลา', 'เลขสมาชิก', 'ชื่อ', 'ยอดเงิน', 'ประเภท', 'หมายเหตุ', 'ผู้บันทึก', 'ยกเลิก', 'เหตุผลยกเลิก']];
-    [...D.sales].sort((a, b) => a.ts - b.ts).forEach(s => { const m = s.memberId && memberById(s.memberId); rows.push([isoOf(s.ts), thTime(s.ts), s.memberId || '', m ? m.name : 'ลูกค้าทั่วไป', s.amount, s.cat || '', s.note || '', s.byName || '', s.voided ? 'ใช่' : '', s.voidReason || '']); });
-    downloadXlsx(`ยอดขาย-${todayISO()}.xlsx`, 'ยอดขาย', rows);
-  };
-  $('#exm').onclick = () => downloadXlsx(`สมาชิกและหุ้น-${todayISO()}.xlsx`, 'สมาชิก', [['เลขสมาชิก', 'ชื่อ-สกุล', 'ประเภท', 'ชั้น', 'วันที่สมัคร', 'สถานะ', 'จำนวนหุ้น', 'มูลค่าหุ้น', `ยอดซื้อปี ${S.yearName}`]].concat([...D.members].sort((a, b) => a.id.localeCompare(b.id)).map(m => [m.id, m.name, m.type === 'teacher' ? 'ครู' : 'นักเรียน', m.cls || '', m.joined || '', { active: 'ปกติ', left: 'ลาออก', graduated: 'จบการศึกษา' }[m.status], sharesOf(m.id), sharesOf(m.id) * S.shareValue, purchasesOf(m.id)])));
-  $('#exe').onclick = () => downloadXlsx(`รายจ่าย-${todayISO()}.xlsx`, 'รายจ่าย', [['วันที่ในบิล', 'เลขที่บิล', 'ร้านค้า', 'ประเภท', 'รายการ', 'ยอดเงิน', 'มีรูปบิล', 'ผู้บันทึก']].concat([...D.expenses].sort((a, b) => a.billDate.localeCompare(b.billDate)).map(e => [e.billDate, e.billNo, e.vendor, e.type === 'goods' ? 'ซื้อสินค้า' : 'ค่าใช้จ่ายอื่น', e.desc || '', e.amount, e.photo ? 'มี' : 'ไม่มี', e.by])));
+  bindImportPanel($('#impcard'));
   $('#hist').onclick = historyDialog;
-  $('#ims').onclick = () => $('#sf').click(); $('#sf').onchange = e => { importSales(e.target.files[0]); e.target.value = ''; };
-  $('#ime').onclick = () => $('#ef').click(); $('#ef').onchange = e => { importExpenses(e.target.files[0]); e.target.value = ''; };
-  $('#tps').onclick = e => { e.preventDefault(); downloadXlsx('แม่แบบนำเข้ารายรับ.xlsx', 'รายรับ', SALES_TPL); };
-  $('#tpe').onclick = e => { e.preventDefault(); downloadXlsx('แม่แบบนำเข้ารายจ่าย.xlsx', 'รายจ่าย', EXP_TPL); };
+  $$('[data-ex]').forEach(b => b.onclick = () => {
+    const k = b.dataset.ex, keys = k === 'all' ? KIND_ORDER : [k];
+    const sheets = keys.map(x => ({ name: EXPORT_NAME[x], rows: exportRows(x), text: x === 'sales' ? [2] : x === 'expenses' ? [1] : [x === 'shares' ? 1 : 0] }));
+    downloadBlob(`${k === 'all' ? 'CoopOne-ข้อมูลทั้งหมด' : EXPORT_NAME[k]}-${todayISO()}.xlsx`, makeWorkbook(sheets));
+  });
   $('#nu').onclick = () => userForm();
   $$('[data-pin]').forEach(a => a.onclick = e => { e.preventDefault(); userForm(D.users.find(u => u.id === a.dataset.pin)); });
   $$('[data-tog]').forEach(a => a.onclick = async e => { e.preventDefault(); const u = D.users.find(x => x.id === a.dataset.tog); u.active = !u.active; await save('users', u); render(); });
@@ -945,26 +938,8 @@ function parseCSV(text) {
   if (f || row.length) { row.push(f); rows.push(row); }
   return rows.filter(r => r.some(x => x.trim()));
 }
-async function importMembers(file) {
-  if (!file) return;
-  let rows;
-  try { rows = /\.xlsx$/i.test(file.name) ? await readXlsx(file) : parseCSV((await file.text()).replace(/^\ufeff/, '')); }
-  catch (e) { return toast('อ่านไฟล์ไม่ได้: ' + e.message); }
-  rows = rows.map(r => r.map(x => String(x ?? '')));
-  if (rows.length && !/^\d/.test(rows[0][0].trim()) && !/^T\d/i.test(rows[0][0].trim())) rows.shift(); // หัวตาราง
-  let add = 0, skip = 0;
-  for (const r of rows) {
-    const [id, name, type, cls, q] = r.map(x => (x || '').trim());
-    if (!id || !name || memberById(id)) { skip++; continue; }
-    S.setupDone.members = true; await save('members', { id, name, type: /ครู|บุคลากร|teacher/i.test(type) ? 'teacher' : 'student', cls, joined: todayISO(), status: 'active', entryFee: 0 });
-    const n = parseInt(q, 10); if (n > 0) await save('shares', { id: uid(), memberId: id, date: todayISO(), kind: 'buy', qty: n, amount: n * S.shareValue, by: me.name, ts: Date.now(), imported: true });
-    add++;
-  }
-  toast(`นำเข้า ${add} คน${skip ? ` · ข้าม ${skip} แถว (ซ้ำหรือข้อมูลไม่ครบ)` : ''}`); render();
-}
-
 // ---------- ประวัติข้อมูลอัตโนมัติ ----------
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const HIST_MAX = 80, HIST_EVERY = 10 * 60e3;
 let dirty = false, lastSnap = 0;
 function markDirty() { dirty = true; }
@@ -1027,27 +1002,48 @@ function zipStore(files) { // files: [[name, Uint8Array]] → zip (ไม่บ�
 }
 const xesc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
 const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-function makeXlsx(sheetName, rows) {
-  const enc = new TextEncoder();
-  const widths = rows[0].map((_, j) => Math.min(50, Math.max(8, ...rows.map(r => String(r[j] ?? '').length + 2))));
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, j) => {
-    const ref = colName(j) + (i + 1), st = i === 0 ? ' s="1"' : '';
-    return typeof v === 'number' && isFinite(v) ? `<c r="${ref}"${i ? ' s="2"' : st}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${xesc(v ?? '')}</t></is></c>`;
-  }).join('')}</row>`).join('')}</sheetData></worksheet>`;
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Tahoma"/></font><font><b/><sz val="11"/><name val="Tahoma"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3F6E8"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>`;
+// sheets: [{ name, rows, widths?, text?: [คอลัมน์ที่เก็บเป็นข้อความ], req?: [คอลัมน์ที่ต้องกรอก], lists?: [[คอลัมน์, [ค่า]]], freeze? }]
+// เซลล์เป็นตัวเลข ข้อความ หรือ { v, s } เพื่อกำหนดรูปแบบเอง (ดู XS)
+const XS = { head: 1, num: 2, text: 3, req: 4, title: 5, wrap: 6, sec: 7 };
+function sheetXML(sh) {
+  const rows = sh.rows, text = new Set(sh.text || []), req = new Set(sh.req || []), freeze = sh.freeze !== false;
+  const ncol = Math.max(1, ...rows.map(r => r.length));
+  const widths = sh.widths || [...Array(ncol)].map((_, j) => Math.min(50, Math.max(8, ...rows.map(r => String((r[j] && r[j].v !== undefined ? r[j].v : r[j]) ?? '').length + 2))));
+  const cols = widths.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"${text.has(j) ? ` style="${XS.text}"` : ''}/>`).join('');
+  const data = rows.map((r, i) => `<row r="${i + 1}">${r.map((c, j) => {
+    const o = c && typeof c === 'object' ? c : { v: c }, ref = colName(j) + (i + 1);
+    const s = o.s !== undefined ? o.s : i === 0 && freeze ? (req.has(j) ? XS.req : XS.head) : typeof o.v === 'number' ? XS.num : text.has(j) ? XS.text : 0;
+    const st = s ? ` s="${s}"` : '';
+    return typeof o.v === 'number' && isFinite(o.v) ? `<c r="${ref}"${st}><v>${o.v}</v></c>` : `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${xesc(o.v ?? '')}</t></is></c>`;
+  }).join('')}</row>`).join('');
+  const dv = (sh.lists || []).filter(l => l[1].length);
+  const dvx = dv.length ? `<dataValidations count="${dv.length}">${dv.map(([j, vals]) => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="warning" errorTitle="ค่าไม่อยู่ในรายการ" error="${xesc('ควรเลือกจากรายการ: ' + vals.join(', '))}" sqref="${colName(j)}2:${colName(j)}5000"><formula1>${xesc('"' + vals.join(',').replace(/"/g, '') + '"')}</formula1></dataValidation>`).join('')}</dataValidations>` : '';
+  const view = freeze ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : `<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${view}<cols>${cols}</cols><sheetData>${data}</sheetData>${dvx}</worksheet>`;
+}
+function makeWorkbook(sheets) {
+  const enc = new TextEncoder(), X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', M = 'http://schemas.openxmlformats.org/', R = M + 'officeDocument/2006/relationships';
+  const styles = `${X}<styleSheet xmlns="${M}spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>
+<fonts count="5"><font><sz val="11"/><name val="Tahoma"/></font><font><b/><sz val="11"/><name val="Tahoma"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Tahoma"/></font><font><b/><sz val="14"/><color rgb="FF4338CA"/><name val="Tahoma"/></font><font><b/><sz val="12"/><name val="Tahoma"/></font></fonts>
+<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAE9FC"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5146E5"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD6D4F9"/></patternFill></fill></fills>
+<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>
+<cellXfs count="8"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="49" applyNumberFormat="1"/><xf fontId="2" fillId="3" applyFont="1" applyFill="1"/><xf fontId="3" applyFont="1"/><xf applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="4" fillId="4" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const files = [
-    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
-    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xesc(sheetName.slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
-    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/worksheets/sheet1.xml', sheet], ['xl/styles.xml', styles]
+    ['[Content_Types].xml', `${X}<Types xmlns="${M}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ['_rels/.rels', `${X}<Relationships xmlns="${M}package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${X}<workbook xmlns="${M}spreadsheetml/2006/main" xmlns:r="${R}"><sheets>${sheets.map((s, i) => `<sheet name="${xesc(s.name.replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${M}package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
+    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXML(s)]),
+    ['xl/styles.xml', styles]
   ].map(([n, t]) => [n, enc.encode(t)]);
   return zipStore(files);
 }
-function downloadXlsx(name, sheetName, rows) {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(makeXlsx(sheetName, rows)); a.download = name; a.click();
+const makeXlsx = (sheetName, rows) => makeWorkbook([{ name: sheetName, rows }]);
+function downloadBlob(name, blob) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+function downloadXlsx(name, sheetName, rows) { downloadBlob(name, makeXlsx(sheetName, rows)); }
 async function unzipEntries(buf) { // อ่าน zip (รองรับ store และ deflate)
   const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
   let e = buf.byteLength - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
@@ -1062,25 +1058,41 @@ async function unzipEntries(buf) { // อ่าน zip (รองรับ store
   }
   return out;
 }
-async function readXlsx(file) {
+// อ่านทุกแผ่นงาน คืน [{ name, rows }] แต่ละแถวมี .n = เลขแถวจริงในไฟล์ (ใช้บอกแถวที่ผิด)
+async function readWorkbook(file) {
+  if (!/\.xlsx$/i.test(file.name)) {
+    const rows = parseCSV((await file.text()).replace(/^\ufeff/, '')).map((r, i) => Object.assign(r.map(x => String(x ?? '').trim()), { n: i + 1 }));
+    return [{ name: file.name.replace(/\.[^.]+$/, ''), rows }];
+  }
   const z = await unzipEntries(await file.arrayBuffer());
   const xml = async n => z[n] ? new DOMParser().parseFromString(await z[n](), 'application/xml') : null;
   const ss = await xml('xl/sharedStrings.xml');
   const strings = ss ? [...ss.getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
-  const sheetName = Object.keys(z).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
-  if (!sheetName) throw new Error('ไม่พบแผ่นงาน');
-  const doc = await xml(sheetName), rows = [];
-  for (const r of doc.getElementsByTagName('row')) {
-    const row = [];
-    for (const c of r.getElementsByTagName('c')) {
-      const ref = c.getAttribute('r') || '', col = ref.replace(/\d+/g, '').split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
-      const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
-      let val = t === 's' ? strings[+v.textContent] : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : v ? v.textContent : '';
-      row[col >= 0 ? col : row.length] = val;
+  const wb = await xml('xl/workbook.xml'), rels = await xml('xl/_rels/workbook.xml.rels');
+  const target = {}; if (rels) for (const r of rels.getElementsByTagName('Relationship')) target[r.getAttribute('Id')] = r.getAttribute('Target');
+  let list = wb ? [...wb.getElementsByTagName('sheet')].map(s => {
+    const t = target[s.getAttribute('r:id')] || '';
+    return { name: s.getAttribute('name'), path: t.startsWith('/') ? t.slice(1) : 'xl/' + t.replace(/^\.\//, '') };
+  }).filter(s => z[s.path]) : [];
+  if (!list.length) list = Object.keys(z).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort().map((p, i) => ({ name: 'แผ่นงาน' + (i + 1), path: p }));
+  if (!list.length) throw new Error('ไม่พบแผ่นงาน');
+  const out = [];
+  for (const sh of list) {
+    const doc = await xml(sh.path), rows = [];
+    for (const r of doc.getElementsByTagName('row')) {
+      const row = [];
+      for (const c of r.getElementsByTagName('c')) {
+        const ref = c.getAttribute('r') || '', col = ref.replace(/\d+/g, '').split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+        const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+        const val = t === 's' ? strings[+(v && v.textContent)] : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : v ? v.textContent : '';
+        row[col >= 0 ? col : row.length] = val;
+      }
+      const cells = [...row].map(x => String(x ?? '').trim());
+      if (cells.some(Boolean)) rows.push(Object.assign(cells, { n: +r.getAttribute('r') || rows.length + 1 }));
     }
-    rows.push([...row].map(x => x ?? ''));
+    out.push({ name: sh.name, rows });
   }
-  return rows.filter(r => r.some(x => String(x).trim()));
+  return out;
 }
 
 // ---------- รายการตั้งค่าครั้งแรก ----------
@@ -1100,15 +1112,18 @@ function setupChecklist() {
 
 // ---------- นำเข้ารายรับ (ยอดขาย) และรายจ่ายจาก Excel/CSV ----------
 function parseDateCell(v) {
-  // รองรับ 2026-12-05, 5/12/2569, 5/12/2026, เลขวันที่ของ Excel
+  // รองรับ 2026-12-05, 5/12/2569, 5/12/2026, เลขวันที่ของ Excel และตรวจว่าเป็นวันที่มีจริง (ไม่รับ 31/02)
   const s = String(v ?? '').trim();
   if (!s) return null;
   if (/^\d{5}(\.\d+)?$/.test(s)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 864e5); return d.toISOString().slice(0, 10); }
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) { let y = +m[1]; if (y > 2400) y -= 543; return `${y}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; }
-  m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
-  if (m) { let y = +m[3]; if (y < 100) y += y > 50 ? 2500 : 2000; if (y > 2400) y -= 543; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
-  return null;
+  let y, mo, d, m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) [y, mo, d] = [+m[1], +m[2], +m[3]];
+  else if ((m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/))) { [d, mo, y] = [+m[1], +m[2], +m[3]]; if (y < 100) y += y > 50 ? 2500 : 2000; }
+  else return null;
+  if (y > 2400) y -= 543;
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  if (y < 1900 || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 function parseTimeCell(v) {
   const s = String(v ?? '').trim();
@@ -1118,72 +1133,277 @@ function parseTimeCell(v) {
 const numCell = v => { const n = Number(String(v ?? '').replace(/[,฿\s]/g, '')); return isFinite(n) ? n : NaN; };
 function colIndex(header, names) { return header.findIndex(h => names.some(n => String(h).replace(/\s/g, '').includes(n))); }
 
-async function readSheetFile(file) {
-  const rows = /\.xlsx$/i.test(file.name) ? await readXlsx(file) : parseCSV((await file.text()).replace(/^﻿/, ''));
-  return rows.map(r => r.map(x => String(x ?? '').trim()));
+// ---------- นำเข้าข้อมูลจาก Excel: แม่แบบและตัวนำเข้าเดียวสำหรับทุกชนิดข้อมูล ----------
+const DATE_HOW = 'เช่น 16/05/2569 หรือ 2026-05-16 หรือวันที่ของ Excel';
+const KIND_ORDER = ['members', 'shares', 'sales', 'expenses'];
+// h = หัวคอลัมน์ในแม่แบบ, alias = ชื่ออื่นที่ยอมรับ, req = ต้องกรอก, text = เก็บเป็นข้อความ, list = ตัวเลือก, tpl:false = ไม่ใส่ในแม่แบบ (รับจากไฟล์ส่งออก)
+function importSpecs() {
+  return {
+    members: {
+      title: 'สมาชิก', sheet: 'สมาชิก', unit: 'คน', desc: 'รายชื่อนักเรียนและครู พร้อมหุ้นแรกเข้า ใช้อัปเดตชั้นเรียนหรือสถานะของสมาชิกเดิมได้',
+      cols: [
+        { k: 'id', h: 'เลขสมาชิก', alias: ['รหัสสมาชิก'], req: 1, text: 1, w: 14, how: 'ตัวเลขหรือตัวอักษร ห้ามซ้ำกัน (เก็บเป็นข้อความ เลข 0 นำหน้าไม่หาย)', ex: '10452' },
+        { k: 'name', h: 'ชื่อ-สกุล', alias: ['ชื่อสกุล', 'ชื่อ'], req: 1, w: 28, how: 'คำนำหน้า ชื่อ และนามสกุล', ex: 'ด.ช.ธนพล ใจดี' },
+        { k: 'type', h: 'ประเภท', w: 12, list: ['นักเรียน', 'ครู'], how: 'นักเรียน หรือ ครู (เว้นว่าง = นักเรียน)', ex: 'นักเรียน' },
+        { k: 'cls', h: 'ชั้น', alias: ['ชั้น/ห้อง', 'ชั้นเรียน'], text: 1, w: 10, how: 'ชั้นและห้อง เว้นว่างได้สำหรับครู', ex: 'ม.2/3' },
+        { k: 'joined', h: 'วันที่สมัคร', w: 14, how: DATE_HOW + ' (เว้นว่าง = วันนี้)', ex: '16/05/2569' },
+        { k: 'status', h: 'สถานะ', w: 13, list: ['ปกติ', 'ลาออก', 'จบการศึกษา'], how: 'ปกติ ลาออก หรือ จบการศึกษา (เว้นว่าง = ปกติ)', ex: 'ปกติ' },
+        { k: 'q', h: 'หุ้นแรกเข้า', alias: ['จำนวนหุ้น'], w: 12, how: `จำนวนหุ้นที่ซื้อตอนสมัคร หุ้นละ ${S.shareValue} บาท (ใช้กับสมาชิกใหม่เท่านั้น)`, ex: '20' },
+        { k: 'fee', h: 'ค่าธรรมเนียมแรกเข้า', alias: ['ค่าธรรมเนียม'], w: 19, how: 'บาท นับเป็นรายได้ของปีที่สมัคร (เว้นว่าง = 0)', ex: '5' }
+      ]
+    },
+    shares: {
+      title: 'หุ้น (ซื้อ/ถอน)', sheet: 'หุ้น', unit: 'รายการ', desc: 'รายการซื้อหุ้นเพิ่มและถอนหุ้นของสมาชิก เรียงตามวันที่ได้เอง',
+      cols: [
+        { k: 'date', h: 'วันที่', req: 1, w: 14, how: DATE_HOW, ex: '02/06/2569' },
+        { k: 'id', h: 'เลขสมาชิก', alias: ['รหัสสมาชิก'], req: 1, text: 1, w: 14, how: 'ต้องมีในระบบแล้ว หรืออยู่ในแผ่นงานสมาชิกของไฟล์เดียวกัน', ex: '10452' },
+        { k: 'kind', h: 'รายการ', alias: ['ซื้อ/ถอน'], req: 1, w: 10, list: ['ซื้อ', 'ถอน'], how: 'ซื้อ หรือ ถอน', ex: 'ซื้อ' },
+        { k: 'qty', h: 'จำนวนหุ้น', req: 1, w: 12, how: `จำนวนเต็มมากกว่า 0 หุ้นละ ${S.shareValue} บาท ถอนได้ไม่เกินหุ้นที่มี`, ex: '5' },
+        { k: 'note', h: 'หมายเหตุ', w: 26, how: 'เว้นว่างได้', ex: 'ซื้อเพิ่มภาคเรียน 1' }
+      ]
+    },
+    sales: {
+      title: 'รายรับ (ยอดขาย)', sheet: 'รายรับ', unit: 'รายการ', money: 1, desc: 'ยอดขายจากสมุดหรือโปรแกรมเดิม รับไฟล์ที่ส่งออกจาก CoopOne ได้ด้วย',
+      cols: [
+        { k: 'date', h: 'วันที่', req: 1, w: 14, how: DATE_HOW, ex: '01/12/2569' },
+        { k: 'time', h: 'เวลา', w: 9, text: 1, how: 'ชั่วโมง:นาที เช่น 10:30 (เว้นว่าง = 12:00)', ex: '10:30' },
+        { k: 'member', h: 'เลขสมาชิก', alias: ['รหัสสมาชิก'], text: 1, w: 14, how: 'เว้นว่าง = ลูกค้าทั่วไป ถ้ากรอกต้องมีเลขนี้ในระบบ', ex: '10452' },
+        { k: 'amount', h: 'ยอดเงิน', alias: ['จำนวนเงิน', 'ยอดขาย', 'รายรับ'], req: 1, w: 12, how: 'บาท มากกว่า 0', ex: '39' },
+        { k: 'cat', h: 'ประเภท', w: 16, list: S.categories, how: 'ประเภทการซื้อ (เว้นว่างได้)', ex: S.categories[0] || '' },
+        { k: 'note', h: 'หมายเหตุ', w: 24, how: 'เว้นว่างได้', ex: '' },
+        { k: 'by', h: 'ผู้บันทึก', tpl: false },
+        { k: 'void', h: 'ยกเลิก', tpl: false }
+      ]
+    },
+    expenses: {
+      title: 'รายจ่ายตามบิล', sheet: 'รายจ่าย', unit: 'บิล', money: 1, desc: 'บิลซื้อสินค้าเข้าร้านและค่าใช้จ่ายอื่น (แนบรูปบิลภายหลังได้ที่หน้ารายจ่าย)',
+      cols: [
+        { k: 'date', h: 'วันที่ในบิล', alias: ['วันที่'], req: 1, w: 14, how: DATE_HOW, ex: '05/12/2569' },
+        { k: 'no', h: 'เลขที่บิล', alias: ['เลขที่', 'เลขบิล'], text: 1, w: 14, how: 'เว้นว่างได้', ex: 'IV-88213' },
+        { k: 'vendor', h: 'ร้านค้า', alias: ['ผู้ขาย'], req: 1, w: 22, how: 'ชื่อร้านหรือบริษัท', ex: 'บ.นมไทย' },
+        { k: 'type', h: 'ประเภท', w: 15, list: ['ซื้อสินค้า', 'ค่าใช้จ่ายอื่น'], how: 'ซื้อสินค้า หรือ ค่าใช้จ่ายอื่น (เว้นว่าง = ซื้อสินค้า)', ex: 'ซื้อสินค้า' },
+        { k: 'desc', h: 'รายการ', w: 26, how: 'รายการโดยย่อ', ex: 'นมจืด UHT 10 ลัง' },
+        { k: 'amount', h: 'ยอดเงิน', alias: ['จำนวนเงิน', 'รายจ่าย'], req: 1, w: 12, how: 'บาท มากกว่า 0', ex: '4560' },
+        { k: 'by', h: 'ผู้บันทึก', tpl: false }
+      ]
+    }
+  };
 }
-function importPreview(title, ok, bad, dup, onGo) {
-  modal(`<h3>${title}</h3>
-    <div class="kv"><span>พร้อมนำเข้า</span><b class="gt">${ok.length.toLocaleString()} รายการ · ${baht(ok.reduce((a, r) => a + r.amount, 0), 2)}</b></div>
-    <div class="kv"><span class="muted">ซ้ำกับที่มีอยู่แล้ว (ข้าม)</span><b>${dup}</b></div>
-    <div class="kv"><span class="muted">ข้อมูลไม่ครบหรือผิดรูปแบบ (ข้าม)</span><b class="${bad.length ? 'red' : ''}">${bad.length}</b></div>
-    ${bad.length ? `<div class="muted" style="font-size:13px;max-height:120px;overflow:auto">${bad.slice(0, 20).map(b => `แถว ${b[0]}: ${esc(b[1])}`).join('<br>')}</div>` : ''}
-    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok ${ok.length ? '' : 'disabled'}>นำเข้า ${ok.length.toLocaleString()} รายการ</button></div>`,
-    (m, close) => { $('[data-x]', m).onclick = close; $('[data-ok]', m).onclick = async () => { close(); await onGo(); }; });
+const normH = s => String(s ?? '').replace(/[\s*]/g, '');
+function mapCols(header, spec) {
+  const H = header.map(normH), used = new Set(), m = {};
+  for (const exact of [true, false]) for (const c of spec.cols) {
+    if (m[c.k] !== undefined) continue;
+    const names = [c.h, ...(c.alias || [])].map(normH);
+    const j = H.findIndex((h, i) => h && !used.has(i) && names.some(n => exact ? h === n : h.includes(n)));
+    if (j >= 0) { m[c.k] = j; used.add(j); }
+  }
+  return m;
 }
-async function importSales(file) {
+// หาแถวหัวตาราง (ห้าแถวแรก) และชนิดข้อมูลของแผ่นงาน
+function detectSheet(sheet, specs) {
+  let best = null;
+  for (const [key, spec] of Object.entries(specs)) for (let i = 0; i < Math.min(5, sheet.rows.length); i++) {
+    const m = mapCols(sheet.rows[i], spec);
+    if (!spec.cols.filter(c => c.req).every(c => m[c.k] !== undefined)) continue;
+    const score = Object.keys(m).length + (normH(sheet.name) === normH(spec.sheet) ? 0.5 : 0);
+    if (!best || score > best.score) best = { key, head: i, m, score };
+    break;
+  }
+  return best;
+}
+const cell = (r, m, k) => m[k] !== undefined ? String(r[m[k]] ?? '').trim() : '';
+const memberType = v => !v ? 'student' : /ครู|บุคลากร|teacher/i.test(v) ? 'teacher' : /นักเรียน|student/i.test(v) ? 'student' : null;
+const memberStatus = v => !v ? 'active' : /ปกติ|active/i.test(v) ? 'active' : /ลาออก|left/i.test(v) ? 'left' : /จบ|graduat/i.test(v) ? 'graduated' : null;
+const intCell = v => { if (!String(v).trim()) return 0; const n = numCell(v); return Number.isInteger(n) && n >= 0 ? n : NaN; };
+
+async function importWorkbook(file) {
   if (!file) return;
-  let rows; try { rows = await readSheetFile(file); } catch (e) { return toast('อ่านไฟล์ไม่ได้: ' + e.message); }
-  const h = rows.shift() || [];
-  const ci = { d: colIndex(h, ['วันที่']), t: colIndex(h, ['เวลา']), m: colIndex(h, ['เลขสมาชิก', 'รหัสสมาชิก']), a: colIndex(h, ['ยอดเงิน', 'จำนวนเงิน', 'ยอดขาย', 'รายรับ']), c: colIndex(h, ['ประเภท']), n: colIndex(h, ['หมายเหตุ']), b: colIndex(h, ['ผู้บันทึก']), v: colIndex(h, ['ยกเลิก']) };
-  if (ci.d < 0 || ci.a < 0) return toast('ไม่พบคอลัมน์ "วันที่" และ "ยอดเงิน" ในแถวแรก ดาวน์โหลดแม่แบบเพื่อดูรูปแบบ');
-  const seen = new Set(D.sales.map(s => `${s.ts}|${s.amount}|${s.memberId || ''}`));
-  const ok = [], bad = []; let dup = 0;
-  rows.forEach((r, i) => {
-    const line = i + 2, d = parseDateCell(r[ci.d]), amount = numCell(r[ci.a]);
-    if (ci.v >= 0 && /ใช่|yes|1/i.test(r[ci.v] || '')) return;
-    if (!d) return bad.push([line, 'วันที่ไม่ถูกต้อง']);
-    if (!(amount > 0)) return bad.push([line, 'ยอดเงินไม่ถูกต้อง']);
-    let memberId = ci.m >= 0 ? r[ci.m] : '';
-    if (memberId && !memberById(memberId)) return bad.push([line, `ไม่พบเลขสมาชิก ${memberId}`]);
-    const [hh, mm] = ci.t >= 0 ? parseTimeCell(r[ci.t]) : [12, 0];
-    const ts = new Date(`${d}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00`).getTime() + (i % 60) * 1000;
-    const key = `${ts}|${amount}|${memberId || ''}`, keyMin = `${ts - (i % 60) * 1000}|${amount}|${memberId || ''}`;
-    if (seen.has(key) || seen.has(keyMin)) { dup++; return; }
-    seen.add(key);
-    ok.push({ id: uid(), ts, amount, memberId: memberId || null, cat: ci.c >= 0 && r[ci.c] ? r[ci.c] : null, note: ci.n >= 0 ? r[ci.n] : '', by: me.id, byName: (ci.b >= 0 && r[ci.b]) || 'นำเข้าจากไฟล์', voided: false, imported: true });
+  let sheets; try { sheets = await readWorkbook(file); } catch (e) { return toast('อ่านไฟล์ไม่ได้: ' + e.message); }
+  const specs = importSpecs();
+  const R = {}; KIND_ORDER.forEach(k => R[k] = { sheets: [], ok: [], upd: [], dup: 0, bad: [], extra: [] });
+  const unknown = [], found = [];
+  for (const sh of sheets) {
+    if (!sh.rows.length || /วิธีกรอก|คำอธิบาย/.test(sh.name)) continue;
+    const d = detectSheet(sh, specs);
+    if (!d) { unknown.push(sh.name); continue; }
+    found.push({ sh, ...d });
+  }
+  if (!found.length) return toast(`ไม่พบข้อมูลที่นำเข้าได้${unknown.length ? ' ในแผ่นงาน ' + unknown.join(', ') : ''} หัวคอลัมน์ต้องตรงกับแม่แบบ ดาวน์โหลดแม่แบบเพื่อดูรูปแบบ`);
+  const known = new Set(D.members.map(m => m.id));
+  const holding = new Map(); const hold = id => holding.has(id) ? holding.get(id) : sharesOf(id);
+  const each = (key, fn) => found.filter(f => f.key === key).forEach(f => { R[key].sheets.push(f.sh.name); f.sh.rows.slice(f.head + 1).forEach(r => fn(r, f.m, (msg) => R[key].bad.push([f.sh.name, r.n, msg]))); });
+
+  // 1) สมาชิก
+  const inFile = new Set();
+  each('members', (r, m, bad) => {
+    const id = cell(r, m, 'id'), name = cell(r, m, 'name');
+    if (!id) return bad('ไม่มีเลขสมาชิก'); if (!name) return bad('ไม่มีชื่อ-สกุล');
+    if (inFile.has(id)) return bad(`เลขสมาชิก ${id} ซ้ำในไฟล์`);
+    const type = memberType(cell(r, m, 'type')); if (!type) return bad('ประเภทต้องเป็น นักเรียน หรือ ครู');
+    const status = memberStatus(cell(r, m, 'status')); if (!status) return bad('สถานะต้องเป็น ปกติ ลาออก หรือ จบการศึกษา');
+    const jRaw = cell(r, m, 'joined'), joined = jRaw ? parseDateCell(jRaw) : todayISO(); if (!joined) return bad('วันที่สมัครไม่ถูกต้อง');
+    const q = intCell(cell(r, m, 'q')); if (isNaN(q)) return bad('หุ้นแรกเข้าต้องเป็นจำนวนเต็ม');
+    const feeRaw = cell(r, m, 'fee'), fee = feeRaw ? numCell(feeRaw) : 0; if (!(fee >= 0)) return bad('ค่าธรรมเนียมไม่ถูกต้อง');
+    inFile.add(id);
+    const cls = cell(r, m, 'cls'), old = memberById(id);
+    if (old) {
+      const next = Object.assign({}, old, { name, type, status, cls: m.cls !== undefined ? cls : old.cls || '' });
+      if (['name', 'type', 'status', 'cls'].some(k => (next[k] || '') !== (old[k] || ''))) R.members.upd.push(next); else R.members.dup++;
+      return;
+    }
+    R.members.ok.push({ id, name, type, cls, joined, status, entryFee: fee, imported: true });
+    if (q > 0) { R.members.extra.push({ id: uid(), memberId: id, date: joined, kind: 'buy', qty: q, amount: q * S.shareValue, by: me.name, ts: Date.now(), imported: true }); holding.set(id, q); }
+    known.add(id);
   });
-  importPreview('นำเข้ารายรับ (ยอดขาย)', ok, bad, dup, async () => {
-    for (const s of ok) await dbPut('sales', s);
-    D.sales.push(...ok); markDirty(); toast(`นำเข้ารายรับ ${ok.length.toLocaleString()} รายการแล้ว`); render();
+  // 2) หุ้น (ตรวจยอดถอนตามลำดับวันที่)
+  const shareRows = [], shareSeen = new Set(D.shares.map(s => `${s.date}|${s.memberId}|${s.kind}|${s.qty}`));
+  each('shares', (r, m, bad) => {
+    const date = parseDateCell(cell(r, m, 'date')), id = cell(r, m, 'id'), k = cell(r, m, 'kind'), qty = intCell(cell(r, m, 'qty'));
+    if (!date) return bad('วันที่ไม่ถูกต้อง'); if (!id) return bad('ไม่มีเลขสมาชิก');
+    if (!known.has(id)) return bad(`ไม่พบเลขสมาชิก ${id}`);
+    const kind = /ถอน|withdraw|คืน/i.test(k) ? 'withdraw' : /ซื้อ|buy|เพิ่ม/i.test(k) ? 'buy' : null; if (!kind) return bad('รายการต้องเป็น ซื้อ หรือ ถอน');
+    if (!(qty > 0)) return bad('จำนวนหุ้นต้องเป็นจำนวนเต็มมากกว่า 0');
+    const key = `${date}|${id}|${kind}|${qty}`; if (shareSeen.has(key)) { R.shares.dup++; return; } shareSeen.add(key);
+    shareRows.push({ date, id, kind, qty, note: cell(r, m, 'note'), bad });
   });
+  shareRows.sort((a, b) => a.date.localeCompare(b.date)).forEach((s, i) => {
+    const h = hold(s.id);
+    if (s.kind === 'withdraw' && s.qty > h) return s.bad(`ถอน ${s.qty} หุ้น แต่ ${s.id} มี ${h} หุ้น`);
+    holding.set(s.id, h + (s.kind === 'buy' ? s.qty : -s.qty));
+    R.shares.ok.push({ id: uid(), memberId: s.id, date: s.date, kind: s.kind, qty: s.qty, amount: s.qty * S.shareValue, note: s.note, by: me.name, ts: Date.now() + i, imported: true });
+  });
+  // 3) รายรับ
+  const salesSeen = new Set(D.sales.map(s => `${s.ts}|${s.amount}|${s.memberId || ''}`)); let si = 0;
+  each('sales', (r, m, bad) => {
+    if (/ใช่|yes|^1$/i.test(cell(r, m, 'void'))) return;
+    const d = parseDateCell(cell(r, m, 'date')), amount = numCell(cell(r, m, 'amount')), memberId = cell(r, m, 'member');
+    if (!d) return bad('วันที่ไม่ถูกต้อง'); if (!(amount > 0)) return bad('ยอดเงินไม่ถูกต้อง');
+    if (memberId && !known.has(memberId)) return bad(`ไม่พบเลขสมาชิก ${memberId}`);
+    const [hh, mm] = m.time !== undefined ? parseTimeCell(cell(r, m, 'time')) : [12, 0], i = si++;
+    const base = new Date(`${d}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00`).getTime(), ts = base + (i % 60) * 1000;
+    if (salesSeen.has(`${ts}|${amount}|${memberId}`) || salesSeen.has(`${base}|${amount}|${memberId}`)) { R.sales.dup++; return; }
+    salesSeen.add(`${ts}|${amount}|${memberId}`);
+    R.sales.ok.push({ id: uid(), ts, amount, memberId: memberId || null, cat: cell(r, m, 'cat') || null, note: cell(r, m, 'note'), by: me.id, byName: cell(r, m, 'by') || 'นำเข้าจากไฟล์', voided: false, imported: true });
+  });
+  // 4) รายจ่าย
+  const expSeen = new Set(D.expenses.map(e => `${e.billDate}|${e.billNo}|${e.vendor}|${e.amount}`)); let ei = 0;
+  each('expenses', (r, m, bad) => {
+    const d = parseDateCell(cell(r, m, 'date')), amount = numCell(cell(r, m, 'amount')), vendor = cell(r, m, 'vendor');
+    if (!d) return bad('วันที่ไม่ถูกต้อง'); if (!vendor) return bad('ไม่มีชื่อร้านค้า'); if (!(amount > 0)) return bad('ยอดเงินไม่ถูกต้อง');
+    const t = cell(r, m, 'type'), type = !t || /สินค้า|goods/i.test(t) ? 'goods' : /อื่น|ค่าใช้จ่าย|ดำเนินงาน|other/i.test(t) ? 'other' : null;
+    if (!type) return bad('ประเภทต้องเป็น ซื้อสินค้า หรือ ค่าใช้จ่ายอื่น');
+    const billNo = cell(r, m, 'no') === '–' ? '' : cell(r, m, 'no'), key = `${d}|${billNo}|${vendor}|${amount}`;
+    if (expSeen.has(key)) { R.expenses.dup++; return; } expSeen.add(key);
+    R.expenses.ok.push({ id: uid(), ts: Date.now() + ei++, billDate: d, billNo, vendor, type, desc: cell(r, m, 'desc'), amount, photo: null, by: cell(r, m, 'by') || me.name, imported: true });
+  });
+  importPreview(file.name, R, specs, unknown);
 }
-async function importExpenses(file) {
-  if (!file) return;
-  let rows; try { rows = await readSheetFile(file); } catch (e) { return toast('อ่านไฟล์ไม่ได้: ' + e.message); }
-  const h = rows.shift() || [];
-  const ci = { d: colIndex(h, ['วันที่']), no: colIndex(h, ['เลขที่บิล', 'เลขที่', 'เลขบิล']), v: colIndex(h, ['ร้านค้า', 'ผู้ขาย']), ty: colIndex(h, ['ประเภท']), ds: colIndex(h, ['รายการ']), a: colIndex(h, ['ยอดเงิน', 'จำนวนเงิน', 'รายจ่าย']), by: colIndex(h, ['ผู้บันทึก']) };
-  if (ci.d < 0 || ci.a < 0 || ci.v < 0) return toast('ไม่พบคอลัมน์ "วันที่ในบิล", "ร้านค้า" และ "ยอดเงิน" ในแถวแรก ดาวน์โหลดแม่แบบเพื่อดูรูปแบบ');
-  const seen = new Set(D.expenses.map(e => `${e.billDate}|${e.billNo}|${e.vendor}|${e.amount}`));
-  const ok = [], bad = []; let dup = 0;
-  rows.forEach((r, i) => {
-    const line = i + 2, d = parseDateCell(r[ci.d]), amount = numCell(r[ci.a]), vendor = r[ci.v] || '';
-    if (!d) return bad.push([line, 'วันที่ไม่ถูกต้อง']);
-    if (!vendor) return bad.push([line, 'ไม่มีชื่อร้านค้า']);
-    if (!(amount > 0)) return bad.push([line, 'ยอดเงินไม่ถูกต้อง']);
-    const billNo = ci.no >= 0 ? (r[ci.no] === '–' ? '' : r[ci.no]) : '';
-    const key = `${d}|${billNo}|${vendor}|${amount}`;
-    if (seen.has(key)) { dup++; return; } seen.add(key);
-    const type = ci.ty >= 0 && /อื่น|ค่าใช้จ่าย|ดำเนินงาน|other/i.test(r[ci.ty]) ? 'other' : 'goods';
-    ok.push({ id: uid(), ts: Date.now() + i, billDate: d, billNo, vendor, type, desc: ci.ds >= 0 ? r[ci.ds] : '', amount, photo: null, by: (ci.by >= 0 && r[ci.by]) || me.name, imported: true });
-  });
-  importPreview('นำเข้ารายจ่ายตามบิล', ok, bad, dup, async () => {
-    for (const e of ok) await dbPut('expenses', e);
-    D.expenses.push(...ok); markDirty(); toast(`นำเข้ารายจ่าย ${ok.length.toLocaleString()} บิลแล้ว`); render();
-  });
+
+function importPreview(fileName, R, specs, unknown) {
+  const kinds = KIND_ORDER.filter(k => R[k].sheets.length);
+  const bad = kinds.flatMap(k => R[k].bad.map(b => [specs[k].title, ...b]).sort((a, b) => a[1].localeCompare(b[1]) || a[2] - b[2]));
+  const sum = a => a.reduce((x, r) => x + r.amount, 0);
+  const line = k => {
+    const r = R[k], s = specs[k];
+    const okTxt = k === 'members' ? `${r.ok.length.toLocaleString()} คน${r.extra.length ? ` · หุ้นแรกเข้า ${r.extra.reduce((a, x) => a + x.qty, 0).toLocaleString()} หุ้น` : ''}`
+      : k === 'shares' ? `${r.ok.length.toLocaleString()} รายการ · ซื้อ ${r.ok.filter(x => x.kind === 'buy').reduce((a, x) => a + x.qty, 0).toLocaleString()} ถอน ${r.ok.filter(x => x.kind === 'withdraw').reduce((a, x) => a + x.qty, 0).toLocaleString()} หุ้น`
+      : `${r.ok.length.toLocaleString()} ${s.unit} · ${baht(sum(r.ok), 2)}`;
+    return `<div class="impsec"><div class="imph"><b>${s.title}</b><span class="muted">แผ่นงาน ${r.sheets.map(esc).join(', ')}</span></div>
+      <div class="kv"><span>พร้อมนำเข้า</span><b class="${r.ok.length ? 'gt' : 'muted'}">${okTxt}</b></div>
+      ${r.upd.length ? `<label class="kv chk"><span><input type="checkbox" id="upd" checked> อัปเดตชื่อ ชั้น ประเภท และสถานะของสมาชิกเดิม</span><b>${r.upd.length.toLocaleString()} คน</b></label>` : ''}
+      <div class="kv"><span class="muted">${k === 'members' ? 'มีอยู่แล้วและข้อมูลตรงกัน' : 'ซ้ำกับที่มีอยู่แล้ว'} (ข้าม)</span><b>${r.dup.toLocaleString()}</b></div>
+      <div class="kv"><span class="muted">ข้อมูลไม่ครบหรือผิดรูปแบบ (ข้าม)</span><b class="${r.bad.length ? 'red' : ''}">${r.bad.length.toLocaleString()}</b></div></div>`;
+  };
+  const total = upd => kinds.reduce((a, k) => a + R[k].ok.length, 0) + (upd ? R.members.upd.length : 0);
+  modal(`<div class="impv"><h3>ตรวจข้อมูลก่อนนำเข้า</h3><p class="muted" style="margin:-8px 0 12px;font-size:13px">ไฟล์ ${esc(fileName)}</p>
+    ${kinds.map(line).join('')}
+    ${unknown.length ? `<p class="muted" style="font-size:13px">แผ่นงานที่ไม่รู้จัก (ข้าม): ${unknown.map(esc).join(', ')}</p>` : ''}
+    ${bad.length ? `<div class="impbad"><div class="row" style="justify-content:space-between"><b class="red">แถวที่ต้องแก้ ${bad.length.toLocaleString()} แถว</b><button class="btn sm" data-bad>ดาวน์โหลดรายการที่ต้องแก้</button></div>
+      <div class="muted">${bad.slice(0, 30).map(b => `${esc(b[1])} แถว ${b[2]}: ${esc(b[3])}`).join('<br>')}${bad.length > 30 ? `<br>และอีก ${bad.length - 30} แถว` : ''}</div></div>` : ''}
+    <p class="muted" style="font-size:13px;margin:12px 0 0">ก่อนนำเข้า ระบบเก็บข้อมูลปัจจุบันไว้ในประวัติ ถ้านำเข้าผิดคืนได้ที่ ตั้งค่า > ดูประวัติและคืนข้อมูล</p>
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok></button></div></div>`,
+    (md, close) => {
+      const okBtn = $('[data-ok]', md), upd = () => !!($('#upd', md) && $('#upd', md).checked);
+      const label = () => { const n = total(upd()); okBtn.textContent = n ? `นำเข้า ${n.toLocaleString()} รายการ` : 'ไม่มีรายการให้นำเข้า'; okBtn.disabled = !n; };
+      label(); if ($('#upd', md)) $('#upd', md).onchange = label;
+      $('[data-x]', md).onclick = close;
+      if ($('[data-bad]', md)) $('[data-bad]', md).onclick = () => downloadXlsx('รายการที่ต้องแก้ก่อนนำเข้า.xlsx', 'ต้องแก้', [['ข้อมูล', 'แผ่นงาน', 'แถว', 'สาเหตุ'], ...bad]);
+      okBtn.onclick = async () => {
+        const withUpd = upd(); okBtn.disabled = true; close();
+        dirty = true; await autoSnapshot(true); // เก็บข้อมูลก่อนนำเข้าไว้ในประวัติ
+        await putMany('members', [...R.members.ok, ...(withUpd ? R.members.upd : [])]);
+        await putMany('shares', [...R.members.extra, ...R.shares.ok]);
+        await putMany('sales', R.sales.ok);
+        await putMany('expenses', R.expenses.ok);
+        if (R.members.ok.length) S.setupDone.members = true;
+        await saveSettings();
+        const parts = kinds.map(k => { const n = R[k].ok.length + (k === 'members' && withUpd ? R.members.upd.length : 0); return n ? `${specs[k].title} ${n.toLocaleString()}` : ''; }).filter(Boolean);
+        toast(`นำเข้าแล้ว: ${parts.join(' · ')}`); render();
+      };
+    });
 }
-const SALES_TPL = [['วันที่', 'เวลา', 'เลขสมาชิก', 'ยอดเงิน', 'ประเภท', 'หมายเหตุ'], ['2026-12-01', '10:30', '10452', 39, 'อาหาร/ขนม', ''], ['01/12/2569', '10:35', '', 12, 'เครื่องดื่ม', 'ลูกค้าทั่วไป: เว้นเลขสมาชิกว่าง']];
-const EXP_TPL = [['วันที่ในบิล', 'เลขที่บิล', 'ร้านค้า', 'ประเภท', 'รายการ', 'ยอดเงิน'], ['2026-12-05', 'IV-88213', 'บ.นมไทย', 'ซื้อสินค้า', 'นมจืด UHT 10 ลัง', 4560], ['01/12/2569', '', 'ร้านวัสดุ', 'ค่าใช้จ่ายอื่น', 'ถุงพลาสติก', 450]];
+async function putMany(store, list) {
+  if (!list.length) return;
+  await tx(store, 'readwrite', st => { list.forEach(x => st.put(x)); });
+  const arr = D[store], idx = new Map(arr.map((x, i) => [x.id, i]));
+  for (const x of list) { if (idx.has(x.id)) arr[idx.get(x.id)] = x; else arr.push(x); }
+  markDirty();
+}
+
+// แม่แบบ: แผ่นงาน "วิธีกรอก" ตามด้วยแผ่นงานข้อมูล (มีแค่หัวคอลัมน์ ไม่มีแถวตัวอย่างที่อาจถูกนำเข้าโดยไม่ตั้งใจ)
+function templateWorkbook(keys) {
+  const specs = importSpecs(), guide = [
+    [{ v: `แม่แบบนำเข้าข้อมูล CoopOne · สหกรณ์ร้านค้า${S.school}`, s: XS.title }],
+    [{ v: '1. กรอกข้อมูลในแผ่นงานถัดไป แถวแรกเป็นหัวคอลัมน์ ห้ามแก้ชื่อหัวคอลัมน์ (สลับลำดับหรือลบคอลัมน์ที่ไม่ต้องกรอกได้)', s: XS.wrap }],
+    [{ v: '2. หัวคอลัมน์สีม่วงเข้มต้องกรอกทุกแถว ช่องที่มีลูกศรเลือกจากรายการได้', s: XS.wrap }],
+    [{ v: '3. บันทึกเป็น .xlsx แล้วไปที่ ตั้งค่า > นำเข้าข้อมูลจาก Excel > เลือกไฟล์ ระบบจะตรวจและแสดงผลก่อนบันทึกทุกครั้ง รายการที่ซ้ำกับที่มีอยู่แล้วจะถูกข้าม', s: XS.wrap }],
+    keys.length > 1 ? [{ v: '4. ไฟล์นี้มีหลายแผ่นงาน นำเข้าพร้อมกันได้ในครั้งเดียว ระบบนำเข้าสมาชิกก่อน แล้วจึงนำเข้าหุ้น รายรับ และรายจ่าย แผ่นงานที่ไม่ใช้ เว้นว่างไว้หรือลบทิ้งก็ได้', s: XS.wrap }] : [''],
+    ['']
+  ];
+  const sheets = [];
+  for (const k of keys) {
+    const s = specs[k], cols = s.cols.filter(c => c.tpl !== false);
+    guide.push([{ v: `แผ่นงาน "${s.sheet}" · ${s.title}`, s: XS.sec }, { v: '', s: XS.sec }, { v: '', s: XS.sec }, { v: '', s: XS.sec }]);
+    guide.push([{ v: s.desc, s: XS.wrap }]);
+    guide.push([{ v: 'คอลัมน์', s: XS.head }, { v: 'ต้องกรอก', s: XS.head }, { v: 'วิธีกรอก', s: XS.head }, { v: 'ตัวอย่าง', s: XS.head }]);
+    cols.forEach(c => guide.push([c.h, c.req ? 'ต้องกรอก' : 'ไม่บังคับ', { v: c.how + (c.list && c.list.length ? ` · ตัวเลือก: ${c.list.join(', ')}` : ''), s: XS.wrap }, { v: c.ex, s: XS.text }]));
+    if (k === 'members') guide.push([{ v: 'หมายเหตุ: เลขสมาชิกที่มีอยู่แล้วจะไม่ถูกเพิ่มซ้ำ แต่เลือกอัปเดตชื่อ ชั้น ประเภท และสถานะได้ (เช่น เลื่อนชั้นต้นปีการศึกษา) หุ้นของสมาชิกเดิมให้ใช้แผ่นงานหุ้น', s: XS.wrap }]);
+    guide.push(['']);
+    sheets.push({ name: s.sheet, rows: [cols.map(c => c.h)], widths: cols.map(c => c.w || 14), text: cols.flatMap((c, j) => c.text ? [j] : []), req: cols.flatMap((c, j) => c.req ? [j] : []), lists: cols.flatMap((c, j) => c.list ? [[j, c.list]] : []) });
+  }
+  return makeWorkbook([{ name: 'วิธีกรอก', rows: guide, widths: [24, 11, 64, 20], freeze: false }, ...sheets]);
+}
+function downloadTemplate(keys) {
+  const specs = importSpecs();
+  downloadBlob(keys.length > 1 ? 'แม่แบบนำเข้าข้อมูล-ทั้งหมด.xlsx' : `แม่แบบนำเข้า${specs[keys[0]].sheet}.xlsx`, templateWorkbook(keys));
+  toast('ดาวน์โหลดแม่แบบแล้ว กรอกข้อมูลแล้วกลับมาเลือกไฟล์เพื่อนำเข้า');
+}
+// ส่งออกในรูปแบบที่นำกลับเข้ามาได้ (หัวคอลัมน์ตรงกับแม่แบบ) "หุ้นคงเหลือ" ไม่ถูกอ่านเป็นหุ้นแรกเข้า จึงนำเข้าคู่กับรายการหุ้นได้โดยหุ้นไม่ซ้ำ
+const EXPORT_NAME = { members: 'สมาชิก', shares: 'หุ้น', sales: 'ยอดขาย', expenses: 'รายจ่าย' };
+function exportRows(k) {
+  if (k === 'members') return [['เลขสมาชิก', 'ชื่อ-สกุล', 'ประเภท', 'ชั้น', 'วันที่สมัคร', 'สถานะ', 'ค่าธรรมเนียมแรกเข้า', 'หุ้นคงเหลือ', 'มูลค่าหุ้น', `ยอดซื้อปี ${S.yearName}`]].concat([...D.members].sort((a, b) => a.id.localeCompare(b.id)).map(m => [m.id, m.name, m.type === 'teacher' ? 'ครู' : 'นักเรียน', m.cls || '', m.joined || '', { active: 'ปกติ', left: 'ลาออก', graduated: 'จบการศึกษา' }[m.status], m.entryFee || 0, sharesOf(m.id), sharesOf(m.id) * S.shareValue, purchasesOf(m.id)]));
+  if (k === 'shares') return [['วันที่', 'เลขสมาชิก', 'ชื่อ-สกุล', 'รายการ', 'จำนวนหุ้น', 'เป็นเงิน', 'หมายเหตุ', 'ผู้บันทึก']].concat([...D.shares].sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts).map(x => { const m = memberById(x.memberId); return [x.date, x.memberId, m ? m.name : '', x.kind === 'buy' ? 'ซื้อ' : 'ถอน', x.qty, x.amount, x.note || '', x.by || '']; }));
+  if (k === 'sales') return [['วันที่', 'เวลา', 'เลขสมาชิก', 'ชื่อ', 'ยอดเงิน', 'ประเภท', 'หมายเหตุ', 'ผู้บันทึก', 'ยกเลิก', 'เหตุผลยกเลิก']].concat([...D.sales].sort((a, b) => a.ts - b.ts).map(s => { const m = s.memberId && memberById(s.memberId); return [isoOf(s.ts), thTime(s.ts), s.memberId || '', m ? m.name : 'ลูกค้าทั่วไป', s.amount, s.cat || '', s.note || '', s.byName || '', s.voided ? 'ใช่' : '', s.voidReason || '']; }));
+  return [['วันที่ในบิล', 'เลขที่บิล', 'ร้านค้า', 'ประเภท', 'รายการ', 'ยอดเงิน', 'มีรูปบิล', 'ผู้บันทึก']].concat([...D.expenses].sort((a, b) => a.billDate.localeCompare(b.billDate)).map(e => [e.billDate, e.billNo, e.vendor, e.type === 'goods' ? 'ซื้อสินค้า' : 'ค่าใช้จ่ายอื่น', e.desc || '', e.amount, e.photo ? 'มี' : 'ไม่มี', e.by]));
+}
+function importPanelHTML() {
+  const specs = importSpecs();
+  return `<div class="impl">${KIND_ORDER.map(k => { const s = specs[k]; return `<div class="improw"><div><b>${s.title}</b><small>${s.desc}</small><small>ต้องกรอก: ${s.cols.filter(c => c.req).map(c => c.h).join(', ')}</small></div><button class="btn sm" data-tpl="${k}">${ic('download')} แม่แบบ</button></div>`; }).join('')}</div>
+    <div class="row" style="margin-top:14px"><button class="btn out" data-pick>${ic('upload')} เลือกไฟล์ Excel เพื่อนำเข้า</button><button class="btn" data-tpl="all">${ic('download')} แม่แบบรวมทุกแผ่นงาน</button></div>
+    <input type="file" data-file accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>`;
+}
+function bindImportPanel(el, before) {
+  $$('[data-tpl]', el).forEach(b => b.onclick = () => downloadTemplate(b.dataset.tpl === 'all' ? KIND_ORDER : [b.dataset.tpl]));
+  const f = $('[data-file]', el);
+  $('[data-pick]', el).onclick = () => f.click();
+  f.onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (before) before(); importWorkbook(file); };
+}
+function importDialog() {
+  modal(`<h3>นำเข้าข้อมูลจาก Excel</h3><p class="muted" style="font-size:13px;margin-top:-6px">ดาวน์โหลดแม่แบบ กรอกข้อมูล แล้วเลือกไฟล์ ระบบรู้เองว่าแต่ละแผ่นงานเป็นข้อมูลอะไร และแสดงผลตรวจก่อนบันทึก</p>
+    ${importPanelHTML()}<div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>ปิด</button></div>`,
+    (md, close) => { $('[data-x]', md).onclick = close; bindImportPanel(md, close); });
+}
 
 // ---------- เริ่มต้น ----------
 // ---------- บัตรสมาชิก QR ----------

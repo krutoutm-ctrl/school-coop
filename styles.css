@@ -273,6 +273,22 @@ img.bill{max-width:100%;border-radius:var(--r-input);border:1px solid var(--bord
 @media (max-width:639px){body{font-size:15px}.btn{min-height:44px}.modal{place-items:end center;padding:0}.modal .card{border-radius:var(--r-modal) var(--r-modal) 0 0;max-height:92vh}}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:1ms !important;transition-duration:1ms !important}.btn:active,.pill:active,.kp button:active,.stat:hover{transform:none}}
 
+/* ----- นำเข้าข้อมูลจาก Excel ----- */
+.impl{display:grid;gap:8px}
+.improw{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px 10px 16px;border:1px solid var(--border);border-radius:var(--r-table-in);background:var(--surface)}
+.improw b{font-size:14px}
+.improw small{display:block;color:var(--muted);font-size:12px;font-weight:500;line-height:1.5}
+.improw .btn{flex-shrink:0}
+.modal .card:has(.impv),.modal .card:has(.impl){width:min(720px,100%)}
+.impsec{border:1px solid var(--border);border-radius:var(--r-table-in);background:var(--surface);padding:10px 16px;margin-bottom:10px}
+.impsec .kv{margin:5px 0;font-size:14px}
+.imph{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:4px}
+.imph .muted{font-size:12px;font-weight:600}
+.kv.chk{cursor:pointer;background:var(--primary-50);border-radius:var(--r-input);padding:6px 10px;margin:6px -6px}
+.kv.chk input{accent-color:var(--primary);width:16px;height:16px;vertical-align:-3px;margin-right:6px}
+.impbad{border:1px solid var(--danger-bd);background:var(--danger-bg);border-radius:var(--r-table-in);padding:10px 14px;font-size:13px}
+.impbad .muted{margin-top:6px;max-height:140px;overflow:auto;line-height:1.7;color:var(--text-2)}
+@media (max-width:639px){.improw{flex-direction:column;align-items:stretch}}
 /* ----- สแกนบัตร ----- */
 .scanbtn{display:inline-flex;align-items:center;gap:6px;border-color:var(--primary);color:var(--primary-ink)}
 .scanbtn .ic{width:17px;height:17px}
