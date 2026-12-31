@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>หลังร้าน ครูไทยใจฟู</title>
+<meta name="claude:search" content="หน้าผู้ดูแลร้านครูไทยใจฟู สำหรับเจ้าของร้านดูยอดขาย จัดการคำสั่งซื้อ เปลี่ยนสถานะ ส่งไฟล์ให้ลูกค้า ตอบแชท ใส่ลิงก์ไฟล์สินค้า และตรวจสุขภาพระบบ หน้าตาเป็นแดชบอร์ดโทนชมพูมีแถบเมนูด้านซ้าย คล้ายระบบหลังบ้านร้านค้าออนไลน์">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232a1420'/%3E%3Cpath d='M32 50C18 40 12 33 12 25a10 10 0 0 1 20-3 10 10 0 0 1 20 3c0 8-6 15-20 25z' fill='%23e6287a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Anuphan:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="shop.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="adm">
+<p class="demo" id="demoBar" hidden>โหมดตัวอย่าง: ข้อมูลในหน้านี้เป็นข้อมูลสมมติ ยังไม่ได้เชื่อมระบบหลังบ้าน (ใส่ api ใน data.js)</p>
+
+<section class="login" id="login" hidden>
+  <form class="lcard" id="loginForm">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="var(--sun)"/><path d="M24 38C13 30 9 25 9 19a7.5 7.5 0 0 1 15-2.4A7.5 7.5 0 0 1 39 19c0 6-4 11-15 19z" fill="var(--heart)"/></svg>
+    <h1>หลังร้าน ครูไทยใจฟู</h1>
+    <p>สำหรับเจ้าของร้านเท่านั้น</p>
+    <label for="pw">รหัสผู้ดูแล</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <p class="hint err" id="loginErr" role="alert"></p>
+    <button class="primary" type="submit" id="loginBtn">เข้าสู่ระบบ</button>
+    <a class="back" href="index.html">กลับหน้าร้าน</a>
+  </form>
+</section>
+
+<div class="shell" id="shell" hidden>
+  <aside class="side">
+    <a class="brand" href="index.html" target="_blank" rel="noopener">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="var(--sun)"/><path d="M24 38C13 30 9 25 9 19a7.5 7.5 0 0 1 15-2.4A7.5 7.5 0 0 1 39 19c0 6-4 11-15 19z" fill="var(--heart)"/></svg>
+      <span><b>ครูไทยใจฟู</b><small>หลังร้าน</small></span>
+    </a>
+    <nav class="tabs" aria-label="เมนูหลังร้าน">
+      <a href="#dash" data-v="dash">ภาพรวม</a>
+      <a href="#orders" data-v="orders">คำสั่งซื้อ <i id="bTodo" hidden></i></a>
+      <a href="#chats" data-v="chats">แชท <i id="bChat" hidden></i></a>
+      <a href="#files" data-v="files">ไฟล์สินค้า <i id="bFiles" hidden></i></a>
+      <a href="#system" data-v="system">ระบบ</a>
+    </nav>
+    <button type="button" class="ghost out" id="logout">ออกจากระบบ</button>
+  </aside>
+
+  <main class="pane">
+    <section id="v-dash" class="view">
+      <header class="vh"><h1 id="dashTitle">ภาพรวม</h1><button type="button" class="outline" data-reload>รีเฟรช</button></header>
+      <div class="kpis" id="kpis"></div>
+      <div class="cols">
+        <article class="box"><h2>ยอดขาย 14 วันล่าสุด</h2><div class="chart" id="chart"></div></article>
+        <article class="box"><h2>สถานะคำสั่งซื้อ</h2><div id="statusBars"></div></article>
+      </div>
+      <article class="box"><h2>ขายดี</h2><ol class="top" id="top"></ol></article>
+    </section>
+
+    <section id="v-orders" class="view" hidden>
+      <header class="vh"><h1>คำสั่งซื้อ</h1><button type="button" class="outline" data-reload>รีเฟรช</button></header>
+      <div class="bar2">
+        <label class="sr" for="oq">ค้นหาคำสั่งซื้อ</label>
+        <input id="oq" type="search" placeholder="ค้นหาเลขคำสั่งซื้อ ชื่อ โรงเรียน อีเมล">
+      </div>
+      <div class="chips" id="ofilter" role="group" aria-label="กรองตามสถานะ"></div>
+      <p class="hint" id="ocount"></p>
+      <div class="scroll"><table class="tbl stack" id="otbl"><thead><tr><th>เลขคำสั่งซื้อ</th><th>เวลา</th><th>ลูกค้า</th><th>รายการ</th><th>ยอด</th><th>ชำระ</th><th>สถานะ</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section id="v-chats" class="view" hidden>
+      <header class="vh"><h1>แชทกับลูกค้า</h1><span class="hint">อัปเดตอัตโนมัติทุก 10 วินาที</span></header>
+      <div class="inbox">
+        <div class="rooms" id="rooms"></div>
+        <div class="thread" id="thread"><div class="blank"><p>เลือกห้องแชททางซ้าย</p></div></div>
+      </div>
+    </section>
+
+    <section id="v-files" class="view" hidden>
+      <header class="vh"><h1>ไฟล์สินค้า</h1><button type="button" class="primary" id="saveFiles">บันทึกลิงก์</button></header>
+      <p class="hint">ใส่ลิงก์ Google Drive ของไฟล์แต่ละรายการ ตั้งค่าแชร์เป็น “ทุกคนที่มีลิงก์ดูได้” ระบบจะส่งลิงก์ให้ลูกค้าทางอีเมลเมื่อชำระเงินแล้ว ลิงก์เก็บไว้ที่ Google Sheets ของร้าน ไม่อยู่ในหน้าเว็บ</p>
+      <div class="flist" id="flist"></div>
+    </section>
+
+    <section id="v-system" class="view" hidden>
+      <header class="vh"><h1>สุขภาพระบบ</h1><button type="button" class="outline" data-reload>ตรวจอีกครั้ง</button></header>
+      <ul class="checks" id="checks"></ul>
+      <article class="box"><h2>บันทึกระบบล่าสุด</h2><div class="scroll"><table class="tbl stack" id="logs"><thead><tr><th>เวลา</th><th>ประเภท</th><th>รายละเอียด</th></tr></thead><tbody></tbody></table></div></article>
+    </section>
+  </main>
+</div>
+
+<dialog id="od" class="modal" aria-labelledby="odTitle">
+  <div class="mhead"><h3 id="odTitle">คำสั่งซื้อ</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
+  <div id="odBody"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="data.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

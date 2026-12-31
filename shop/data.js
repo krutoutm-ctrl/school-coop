@@ -13,15 +13,12 @@ window.SHOP = {
   phone: '',
   facebook: '',               // ลิงก์เพจ Facebook
   // ตัดเงินผ่านแอปธนาคาร (SCB, KBank, กรุงศรี, กรุงเทพ, กรุงไทย) ผ่าน Opn Payments (Omise)
-  // 'demo' = จำลองขั้นตอนให้ดู ไม่ตัดเงินจริง | 'live' = ตัดเงินจริง ต้องใส่ payApi | 'off' = ปิด ใช้ QR อย่างเดียว
+  // 'demo' = จำลองขั้นตอนให้ดู ไม่ตัดเงินจริง | 'live' = ตัดเงินจริง ต้องใส่ api | 'off' = ปิด ใช้ QR อย่างเดียว
   bankPay: 'demo',
-  payApi: '',                 // URL ของ Apps Script Web App จากไฟล์ gas/Code.gs (ดู README)
-  // แชท popup: ผู้ช่วยตอบอัตโนมัติ + ส่งต่อแอดมิน
-  // chatApi = URL Apps Script เดียวกับ payApi ได้ ข้อความจะเข้าแท็บ "แชท" ใน Google Sheets และร้านตอบกลับจากชีตได้
-  chatApi: '',
+  // URL ของระบบหลังบ้าน (Apps Script Web App จาก gas/Code.gs ดู README) ใช้ร่วมกันทั้งตัดเงิน คำสั่งซื้อ แชท และหน้าแอดมิน
+  api: '',
+  // แชท popup: ผู้ช่วยตอบอัตโนมัติ + ส่งต่อแอดมิน (เมื่อใส่ api แล้ว ร้านตอบได้จากหน้าแอดมิน admin.html)
   hours: 'ทุกวัน 8:00–20:00 น.', // เวลาทำการของแอดมิน
-  // (ไม่บังคับ) URL ของ Google Apps Script Web App สำหรับเก็บคำสั่งซื้อลง Google Sheets ดู README
-  orderWebhook: '',
   // คูปองส่วนลด: รหัส -> เปอร์เซ็นต์
   coupons: { 'ใจฟู10': 10, 'NEWTEACHER': 15 },
   demoCoopOne: '../index.html', // ลิงก์ทดลองใช้ระบบสหกรณ์ CoopOne ในโปรเจกต์นี้
