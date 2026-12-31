@@ -18,13 +18,21 @@
 - ภาพปกสินค้าวาดอัตโนมัติจาก `kind` และ `color` ของแต่ละรายการ ไม่ต้องมีไฟล์รูป
 - ผู้ซื้อเลือกสินค้า ใส่คูปอง กรอกข้อมูล แล้วได้เลขคำสั่งซื้อพร้อม QR พร้อมเพย์ที่มียอดเงินตรง (มาตรฐาน EMVCo) แล้วส่งสลิปทาง LINE
 - ถ้ายังไม่ใส่ `promptpay` หน้าชำระเงินจะแจ้งให้ติดต่อร้านแทน QR
-- เก็บคำสั่งซื้อลง Google Sheets ได้ (ไม่บังคับ): สร้าง Apps Script ใน Google Sheets ด้วยโค้ดด้านล่าง กด Deploy เป็น Web app (Anyone) แล้วนำ URL ไปใส่ `orderWebhook`
+- **ตัดเงินผ่านแอปธนาคาร** (ไทยพาณิชย์ กสิกรไทย กรุงศรี กรุงเทพ กรุงไทย) ผ่าน Opn Payments (Omise) ประเภท Mobile Banking ผู้ซื้อกดยืนยันในแอป แล้วกลับมาที่ร้านพร้อมผลชำระ ไม่ต้องส่งสลิป
+  - ค่าเริ่มต้น `bankPay: 'demo'` จำลองขั้นตอนให้ดู ไม่ตัดเงินจริง ตั้ง `'off'` ถ้าจะใช้ QR อย่างเดียว
+  - ใช้จริง: สมัครบัญชีร้านค้า Opn Payments และเปิดใช้ Mobile Banking แล้วติดตั้ง `shop/gas/Code.gs` ตามขั้นตอนด้านล่าง ใส่ URL ที่ `payApi` และตั้ง `bankPay: 'live'`
+  - คีย์ลับ (secret key) เก็บใน Script properties ของ Apps Script เท่านั้น ห้ามใส่ใน `data.js` เซิร์ฟเวอร์คิดยอดเงินเองจากราคาใน `data.gs` ผู้ซื้อแก้ยอดจากหน้าเว็บไม่ได้
+  - ตัดเงินผ่านแอปขั้นต่ำ 20 บาท ถ้าตัดไม่สำเร็จ ผู้ซื้อยังสแกน QR พร้อมเพย์ต่อได้ และบนมือถือกด "บันทึกรูป QR" เพื่อสแกนจากแกลเลอรีในแอปธนาคารได้
+- **แชท popup** มุมขวาล่าง: ผู้ช่วยตอบคำถามที่พบบ่อยและแนะนำสินค้าทันที (ใส่ตะกร้าจากในแชทได้) ส่งต่อแอดมินได้ 2 ทาง
+  - ใส่ `line` เป็น LINE OA (ขึ้นต้นด้วย @) ปุ่ม "คุยต่อทาง LINE" จะเปิดแชท LINE พร้อมข้อความที่ลูกค้าถาม
+  - ใส่ `chatApi` (URL Apps Script เดียวกับ `payApi`) ข้อความจะเข้าแท็บ "แชท" ใน Google Sheets ร้านตอบกลับโดยเพิ่มแถว ห้อง = รหัสห้องลูกค้า, ผู้ส่ง = ร้าน (หรือใช้เมนู ครูไทยใจฟู > ตอบแชท) ลูกค้าเห็นคำตอบในหน้าต่างแชท ตั้ง Script property `NOTIFY_EMAIL` เพื่อรับอีเมลแจ้งเมื่อมีข้อความใหม่
 
-```js
-function doPost(e) {
-  const o = JSON.parse(e.postData.contents);
-  SpreadsheetApp.getActiveSheet().appendRow([o.at, o.no, o.buyer.Name, o.buyer.School, o.buyer.Email, o.buyer.Line, o.buyer.Phone,
-    o.items.map(i => i.name).join(', '), o.discount, o.total, o.note]);
-  return ContentService.createTextOutput('ok');
-}
-```
+### ติดตั้ง Apps Script (ตัดเงิน + คำสั่งซื้อ + แชท)
+
+1. สร้าง Google Sheets ใหม่ > ส่วนขยาย > Apps Script
+2. วาง `shop/gas/Code.gs` เป็นไฟล์ Code.gs
+3. เพิ่มไฟล์ `data.gs` บรรทัดแรกพิมพ์ `var window = globalThis;` แล้ววางเนื้อหา `shop/data.js` ทั้งไฟล์ต่อท้าย (แก้ราคาเมื่อไร ให้อัปเดตไฟล์นี้ด้วย)
+4. การตั้งค่าโปรเจกต์ > Script properties: `OMISE_SECRET_KEY` = คีย์ลับ (ขึ้นต้น skey_) และ `NOTIFY_EMAIL` (ไม่บังคับ)
+5. ทำให้ใช้งานได้ > เว็บแอป: เรียกใช้ในฐานะ "ฉัน", ผู้มีสิทธิ์เข้าถึง "ทุกคน"
+6. นำ URL ที่ได้ใส่ `payApi`, `chatApi` และ `orderWebhook` ใน `data.js` แล้วตั้ง `bankPay: 'live'`
+7. ทดสอบด้วยคีย์ทดสอบ (skey_test_) ก่อน แล้วค่อยเปลี่ยนเป็นคีย์จริง

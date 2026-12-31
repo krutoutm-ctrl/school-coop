@@ -168,7 +168,7 @@ function openProduct(id) {
   if (location.hash !== '#p-' + id) history.replaceState(null, '', '#p-' + id);
 }
 $('pd').addEventListener('close', () => { if (location.hash.startsWith('#p-')) history.replaceState(null, '', location.pathname + location.search); });
-function route() { const h = location.hash.slice(1); if (h.startsWith('p-')) openProduct(h.slice(2)); }
+function route() { const h = location.hash.slice(1); if (h.startsWith('p-')) openProduct(h.slice(2)); else if (h.startsWith('pay-')) { history.replaceState(null, '', location.pathname + location.search); checkPay(h.slice(4)); } }
 addEventListener('hashchange', route);
 
 // ตะกร้า
@@ -195,10 +195,39 @@ $('cartBtn').onclick = () => { renderCart(); openDlg($('cart')); };
 const buyer = store.get('kjf-buyer', {});
 ['Name', 'School', 'Email', 'Line', 'Phone'].forEach(k => { if (buyer[k]) $('b' + k).value = buyer[k]; });
 function sumHTML(t) { return `${cart.map(x => { const l = lineOf(x); return `<div class="sumrow"><span>${esc(l.name)}</span><span>${l.price ? '฿' + baht(l.price) : 'ฟรี'}</span></div>`; }).join('')}${t.pct ? `<div class="sumrow disc"><span>ส่วนลด ${t.pct}%</span><span>−฿${baht(t.disc)}</span></div>` : ''}<div class="sumrow tot"><span>ยอดชำระ</span><span>฿${baht(t.total)}</span></div>`; }
-function openCheckout() { $('cart').close(); $('coSum').innerHTML = sumHTML(totals()); $('coHint').classList.remove('err'); openDlg($('co')); }
+function openCheckout() { $('cart').close(); const t = totals(); $('coSum').innerHTML = sumHTML(t); $('payBox').hidden = t.total <= 0; $('coBtn').disabled = false; payPick(); $('coHint').textContent = 'กรอกอีเมลหรือ LINE อย่างน้อยหนึ่งช่อง เพื่อรับไฟล์'; $('coHint').classList.remove('err'); openDlg($('co')); }
 function localStamp(d = new Date()) { const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
 function newOrderNo() { const d = new Date(), z = n => String(n).padStart(2, '0'); return 'KJF' + String(d.getFullYear() + 543).slice(2) + z(d.getMonth() + 1) + z(d.getDate()) + '-' + String(Math.floor(Math.random() * 9000) + 1000); }
-$('coForm').onsubmit = e => {
+// ---------- ชำระเงิน: แอปธนาคาร (ตัดเงินอัตโนมัติ) / QR พร้อมเพย์ ----------
+// bankPay: 'live' = ตัดเงินจริงผ่าน payApi, 'demo' = จำลองขั้นตอน, 'off' = ปิด
+const BANKS = [
+  { id: 'scb', n: 'ไทยพาณิชย์', a: 'SCB', c: '#4e2a84' },
+  { id: 'kbank', n: 'กสิกรไทย', a: 'K', c: '#00a651' },
+  { id: 'bay', n: 'กรุงศรี', a: 'BAY', c: '#ffc425', t: '#4a3500' },
+  { id: 'bbl', n: 'กรุงเทพ', a: 'BBL', c: '#1e4598' },
+  { id: 'ktb', n: 'กรุงไทย', a: 'KTB', c: '#00a6e6' },
+];
+const bankMode = S.bankPay === 'live' && S.payApi ? 'live' : S.bankPay === 'demo' ? 'demo' : 'off';
+const bankOf = id => BANKS.find(b => b.id === id) || BANKS[0];
+const bankDot = b => `<i class="bdot" style="background:${b.c};color:${b.t || '#fff'}">${b.a}</i>`;
+$('banks').innerHTML = BANKS.map((b, i) => `<label class="bank"><input type="radio" name="bank" id="bank-${b.id}" value="${b.id}" ${i ? '' : 'checked'}>${bankDot(b)}<span>${b.n}</span></label>`).join('');
+if (bankMode === 'off') { $('payBankWrap').hidden = true; $('payQr').checked = true; }
+if (bankMode === 'demo') $('payDemo').hidden = false;
+const payPick = () => { const bank = $('payBank').checked; $('banks').hidden = !bank; $('coBtn').textContent = bank ? 'ไปที่แอปธนาคาร' : 'ยืนยันคำสั่งซื้อ'; };
+$('coForm').addEventListener('change', e => { if (e.target.name === 'pay') payPick(); });
+payPick();
+
+function saveOrder(o) { const list = store.get('kjf-orders', []); const i = list.findIndex(x => x.no === o.no); if (i >= 0) list[i] = o; else list.unshift(o); store.set('kjf-orders', list.slice(0, 30)); }
+const getOrder = no => store.get('kjf-orders', []).find(x => x.no === no);
+async function api(body) {
+  const r = await fetch(S.payApi, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'ระบบชำระเงินขัดข้อง');
+  return j;
+}
+const platform = () => /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'IOS' : /Android/.test(navigator.userAgent) ? 'ANDROID' : '';
+
+$('coForm').onsubmit = async e => {
   e.preventDefault();
   if (!cart.length) return;
   const v = k => $('b' + k).value.trim();
@@ -206,14 +235,59 @@ $('coForm').onsubmit = e => {
   const b = { Name: v('Name'), School: v('School'), Email: v('Email'), Line: v('Line'), Phone: v('Phone') };
   store.set('kjf-buyer', b);
   const t = totals();
-  const order = { no: newOrderNo(), at: localStamp(), buyer: b, note: v('Note'), items: cart.map(x => { const l = lineOf(x); return { id: x.id, name: l.name, price: l.price }; }), coupon: t.pct ? coupon : '', discount: t.disc, total: t.total, status: t.total > 0 ? 'รอชำระเงิน' : 'รอรับไฟล์' };
-  const orders = store.get('kjf-orders', []); orders.unshift(order); store.set('kjf-orders', orders.slice(0, 30));
-  if (S.orderWebhook) fetch(S.orderWebhook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(order) }).catch(() => {});
+  const pay = t.total > 0 ? ($('payBank').checked && bankMode !== 'off' ? 'bank' : 'qr') : 'free';
+  const bank = pay === 'bank' ? $('coForm').querySelector('input[name=bank]:checked').value : '';
+  const order = { no: newOrderNo(), at: localStamp(), buyer: b, note: v('Note'), items: cart.map(x => { const l = lineOf(x); return { id: x.id, plan: x.plan || 0, name: l.name, price: l.price }; }), coupon: t.pct ? coupon : '', discount: t.disc, total: t.total, pay, bank, status: pay === 'free' ? 'รอรับไฟล์' : 'รอชำระเงิน' };
+
+  if (pay === 'bank' && bankMode === 'live') {
+    const btn = $('coBtn'); btn.disabled = true; btn.textContent = 'กำลังเชื่อมต่อธนาคาร...';
+    try {
+      const r = await api({ action: 'charge', order, bank, platform: platform(), returnUri: location.origin + location.pathname + '#pay-' + order.no });
+      order.chargeId = r.chargeId; order.total = r.amount ?? order.total;
+      saveOrder(order); cart = []; coupon = ''; saveCart();
+      location.href = r.authorizeUri; // เปิดหน้ายืนยันของธนาคาร / แอปธนาคารบนมือถือ
+      return;
+    } catch (err) {
+      btn.disabled = false; payPick();
+      $('coHint').textContent = 'เชื่อมต่อธนาคารไม่สำเร็จ: ' + err.message + ' ลองใหม่หรือเลือกสแกน QR'; $('coHint').classList.add('err');
+      return;
+    }
+  }
+  saveOrder(order);
+  if (S.orderWebhook && pay !== 'bank') fetch(S.orderWebhook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(order) }).catch(() => {});
   cart = []; coupon = ''; saveCart(); renderAll();
   $('bNote').value = '';
   $('co').close();
-  showOrder(order);
+  if (pay === 'bank') showBankDemo(order); else showOrder(order);
 };
+
+// โหมดทดลอง: จำลองหน้ายืนยันในแอปธนาคาร ไม่มีการตัดเงินจริง
+function showBankDemo(o) {
+  const b = bankOf(o.bank);
+  $('doneBody').innerHTML = `<div class="paid"><div class="phone" style="--bk:${b.c};--bt:${b.t || '#fff'}"><div class="phead">${bankDot(b)}<b>${b.n}</b></div>
+    <div class="pbody"><small>ชำระเงินให้</small><b>${esc(S.name)}</b><small>ยอดเงิน</small><div class="amt">฿${baht(o.total)}</div><small>อ้างอิง ${esc(o.no)}</small>
+    <button type="button" class="pok" id="demoOk">ยืนยันการชำระ</button><button type="button" class="pno" id="demoNo">ยกเลิก</button></div></div>
+    <div><span class="meta">โหมดทดลอง ไม่มีการตัดเงินจริง</span><div class="ono">ยืนยันในแอป${b.n}</div>
+    <p style="color:var(--sub);margin-top:8px">เมื่อเชื่อมระบบตัดเงินจริง ปุ่มนี้จะเปิดแอปธนาคารบนมือถือของผู้ซื้อ ผู้ซื้อกดยืนยันในแอป แล้วระบบกลับมาที่ร้านพร้อมผลการชำระทันที โดยไม่ต้องส่งสลิป</p></div></div>`;
+  $('demoOk').onclick = () => { o.status = 'ชำระแล้ว'; o.paidAt = localStamp(); saveOrder(o); showOrder(o); };
+  $('demoNo').onclick = () => { o.status = 'ยกเลิกการชำระ'; saveOrder(o); showOrder(o); };
+  openDlg($('done'));
+}
+
+// กลับมาจากแอปธนาคาร (#pay-เลขคำสั่งซื้อ): ตรวจผลกับระบบตัดเงิน
+async function checkPay(no, tries = 0) {
+  const o = getOrder(no); if (!o) return;
+  showOrder(o, 'กำลังตรวจสอบผลการชำระเงินกับธนาคาร...');
+  if (!o.chargeId || bankMode !== 'live') return;
+  try {
+    const r = await api({ action: 'status', chargeId: o.chargeId, no });
+    if (r.status === 'successful') { o.status = 'ชำระแล้ว'; o.paidAt = localStamp(); }
+    else if (['failed', 'expired', 'reversed'].includes(r.status)) o.status = 'ชำระไม่สำเร็จ';
+    saveOrder(o);
+    if (r.status === 'pending' && tries < 20) { showOrder(o, 'รอธนาคารยืนยัน...'); setTimeout(() => checkPay(no, tries + 1), 3000); return; }
+    showOrder(o);
+  } catch (err) { showOrder(o, 'ตรวจสอบไม่สำเร็จ: ' + err.message); }
+}
 
 // พร้อมเพย์ (มาตรฐาน EMVCo QR)
 function tlv(id, v) { return id + String(v.length).padStart(2, '0') + v; }
@@ -232,20 +306,50 @@ function qrSVG(text) { if (typeof qrcode !== 'function') return ''; const q = qr
 function orderText(o) {
   return [`คำสั่งซื้อ ${o.no} (${o.at})`, `ผู้ซื้อ: ${o.buyer.Name}${o.buyer.School ? ' · ' + o.buyer.School : ''}`, ...o.items.map(i => `- ${i.name} ${i.price ? '฿' + baht(i.price) : 'ฟรี'}`), o.discount ? `ส่วนลด: ฿${baht(o.discount)}` : '', `ยอดชำระ: ฿${baht(o.total)}`, `รับไฟล์ทาง: ${[o.buyer.Email, o.buyer.Line && 'LINE ' + o.buyer.Line].filter(Boolean).join(', ')}`, o.note ? `หมายเหตุ: ${o.note}` : ''].filter(Boolean).join('\n');
 }
-function showOrder(o) {
-  const payload = o.total > 0 && S.promptpay ? promptpayPayload(S.promptpay, o.total) : '';
+function showOrder(o, checking) {
+  const paid = o.status === 'ชำระแล้ว';
+  const payload = o.total > 0 && !paid && S.promptpay ? promptpayPayload(S.promptpay, o.total) : '';
   const qr = payload ? qrSVG(payload) : '';
-  const left = o.total <= 0
-    ? `<div class="noqr"><div><b style="color:var(--ink)">ไม่ต้องชำระเงิน</b><p>ร้านจะส่งไฟล์ให้ทางอีเมลหรือ LINE ที่ให้ไว้</p></div></div>`
-    : qr ? `<div class="qrbox"><div class="pp">PromptPay</div>${qr}<div class="amt">฿${baht(o.total)}</div><small>${esc(S.promptpayName || S.name)}</small></div>`
+  const b = o.bank ? bankOf(o.bank) : null;
+  let left, msg;
+  if (o.total <= 0) {
+    left = `<div class="noqr"><div><b style="color:var(--ink)">ไม่ต้องชำระเงิน</b><p>ร้านจะส่งไฟล์ให้ทางอีเมลหรือ LINE ที่ให้ไว้</p></div></div>`;
+    msg = 'ส่งเลขคำสั่งซื้อให้ร้านเพื่อรับไฟล์';
+  } else if (paid) {
+    left = `<div class="okbox"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22"/><path d="M14 25l7 7 13-15"/></svg><b>ชำระเงินสำเร็จ</b><span>฿${baht(o.total)}${b ? ' · ' + b.n : ''}</span></div>`;
+    msg = 'ร้านได้รับเงินแล้ว จะส่งลิงก์ไฟล์ให้ทางอีเมลหรือ LINE ภายในวัน ไม่ต้องส่งสลิป';
+  } else if (checking) {
+    left = `<div class="noqr"><div><span class="spin" aria-hidden="true"></span><p>${esc(checking)}</p></div></div>`;
+    msg = 'อย่าเพิ่งปิดหน้านี้';
+  } else {
+    left = qr ? `<div class="qrbox"><div class="pp">PromptPay</div>${qr}<div class="amt">฿${baht(o.total)}</div><small>${esc(S.promptpayName || S.name)}</small></div>`
       : `<div class="noqr"><p>ร้านยังไม่ได้ตั้งค่าเลขพร้อมเพย์<br>โปรดติดต่อร้านเพื่อรับช่องทางชำระเงิน</p></div>`;
-  $('doneBody').innerHTML = `<div class="paid">${left}<div><span class="meta">เลขคำสั่งซื้อ</span><div class="ono">${esc(o.no)}</div>
+    msg = (o.pay === 'bank' ? `การชำระผ่านแอปยังไม่สำเร็จ (${esc(o.status)}) สแกน QR นี้แทนได้ ` : '') + 'สแกน QR ด้วยแอปธนาคาร แล้วส่งสลิปพร้อมเลขคำสั่งซื้อให้ร้าน' + (S.line ? ' ทาง LINE ' + esc(S.line) : '');
+  }
+  const retry = !paid && !checking && o.pay === 'bank' && o.chargeId && bankMode === 'live' ? '<button type="button" class="outline" id="reCheck">ตรวจผลอีกครั้ง</button>' : '';
+  $('doneBody').innerHTML = `<div class="paid">${left}<div><span class="meta">เลขคำสั่งซื้อ · ${esc(o.status)}</span><div class="ono">${esc(o.no)}</div>
   <ul class="olist">${o.items.map(i => `<li><span>${esc(i.name)}</span><span>${i.price ? '฿' + baht(i.price) : 'ฟรี'}</span></li>`).join('')}${o.discount ? `<li><span>ส่วนลด</span><span>−฿${baht(o.discount)}</span></li>` : ''}<li><b>ยอดชำระ</b><b>฿${baht(o.total)}</b></li></ul>
-  <p style="color:var(--sub)">${o.total > 0 ? 'สแกน QR ด้วยแอปธนาคาร แล้วส่งสลิปพร้อมเลขคำสั่งซื้อให้ร้าน' : 'ส่งเลขคำสั่งซื้อให้ร้านเพื่อรับไฟล์'}${S.line ? ' ทาง LINE ' + esc(S.line) : ''}</p>
-  <div class="btns"><button type="button" class="outline" id="cpOrder">คัดลอกรายละเอียด</button>${S.lineUrl ? `<a class="primary" href="${esc(S.lineUrl)}" target="_blank" rel="noopener">ส่งสลิปทาง LINE</a>` : ''}</div>
-  ${S.email ? `<p class="hint" style="margin-top:10px">หรือส่งอีเมลมาที่ ${esc(S.email)}</p>` : ''}</div></div>`;
+  <p style="color:var(--sub)">${msg}</p>
+  <div class="btns">${qr ? '<button type="button" class="primary" id="saveQr">บันทึกรูป QR</button>' : ''}${retry}<button type="button" class="outline" id="cpOrder">คัดลอกรายละเอียด</button>${S.lineUrl && !paid && !checking && o.total > 0 ? `<a class="outline" href="${esc(S.lineUrl)}" target="_blank" rel="noopener">ส่งสลิปทาง LINE</a>` : ''}</div>
+  ${qr ? '<p class="hint" style="margin-top:10px">ใช้มือถือเครื่องเดียว: บันทึกรูป QR แล้วเปิดแอปธนาคาร เลือกสแกนจากรูปภาพ</p>' : ''}
+  ${S.email && !paid ? `<p class="hint" style="margin-top:6px">หรือส่งอีเมลมาที่ ${esc(S.email)}</p>` : ''}</div></div>`;
   $('cpOrder').onclick = () => copy(orderText(o));
+  if (qr) $('saveQr').onclick = () => saveQr(payload, o);
+  if (retry) $('reCheck').onclick = () => checkPay(o.no);
   openDlg($('done'));
+}
+// บันทึก QR เป็นรูป PNG (พร้อมยอดเงิน) ให้เปิดสแกนจากแกลเลอรีในแอปธนาคาร
+function saveQr(payload, o) {
+  const q = qrcode(0, 'M'); q.addData(payload); q.make();
+  const n = q.getModuleCount(), cell = 10, pad = 40, w = n * cell + pad * 2, c = document.createElement('canvas');
+  c.width = w; c.height = w + 70;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(pad + k * cell, pad + r * cell, cell, cell);
+  x.font = '600 30px Anuphan, sans-serif'; x.textAlign = 'center'; x.fillText('฿' + baht(o.total) + '  ' + o.no, w / 2, w + 36);
+  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'promptpay-' + o.no + '.png';
+  document.body.append(a); a.click(); a.remove();
+  toast('บันทึกรูป QR แล้ว เปิดแอปธนาคารเพื่อสแกนจากรูปได้เลย');
 }
 function copy(text) {
   const ok = () => toast('คัดลอกแล้ว นำไปวางในแชทได้เลย');
@@ -254,7 +358,7 @@ function copy(text) {
 }
 $('ordersBtn').onclick = () => {
   const orders = store.get('kjf-orders', []);
-  $('ordBody').innerHTML = orders.length ? orders.map((o, i) => `<div class="ord"><header><b>${esc(o.no)}</b><small>${esc(o.at)} · ${esc(o.status)}</small></header><span>${o.items.map(x => esc(x.name)).join(', ')}</span><div class="buy"><span class="price">฿${baht(o.total)}</span><button type="button" class="add" data-ord="${i}">${o.total > 0 ? 'ดู QR ชำระเงิน' : 'ดูรายละเอียด'}</button></div></div>`).join('') + '<p class="hint" style="padding:0 18px 18px">รายการนี้เก็บไว้ในเบราว์เซอร์เครื่องนี้เท่านั้น</p>'
+  $('ordBody').innerHTML = orders.length ? orders.map((o, i) => `<div class="ord"><header><b>${esc(o.no)}</b><small>${esc(o.at)} · ${esc(o.status)}</small></header><span>${o.items.map(x => esc(x.name)).join(', ')}</span><div class="buy"><span class="price">฿${baht(o.total)}</span><button type="button" class="add" data-ord="${i}">${o.total > 0 && o.status !== 'ชำระแล้ว' ? 'ชำระเงิน' : 'ดูรายละเอียด'}</button></div></div>`).join('') + '<p class="hint" style="padding:0 18px 18px">รายการนี้เก็บไว้ในเบราว์เซอร์เครื่องนี้เท่านั้น</p>'
     : '<div class="blank"><p>ยังไม่มีคำสั่งซื้อจากเครื่องนี้</p></div>';
   $('ordBody').querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { $('orders').close(); showOrder(orders[+b.dataset.ord]); });
   openDlg($('orders'));
@@ -274,6 +378,124 @@ const contacts = [
 $('contact').innerHTML = (contacts.length ? contacts : ['ใส่ช่องทางติดต่อได้ที่ไฟล์ data.js']).map(c => `<li>${c}</li>`).join('');
 if (S.sampleNote === false) $('sampleNote').hidden = true;
 document.title = S.name || document.title;
+
+// ---------- แชท popup ----------
+// ผู้ช่วยตอบคำถามจากข้อมูลร้านทันที และส่งต่อแอดมินผ่าน Google Sheets (chatApi) หรือ LINE
+const chatApi = S.chatApi || '';
+let chatLog = store.get('kjf-chat', []);
+let room = store.get('kjf-room', '');
+if (!room) { room = 'R' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase(); store.set('kjf-room', room); }
+let lastRow = store.get('kjf-chat-row', 0), adminMode = store.get('kjf-chat-admin', false), pollT = null;
+const QUICK = ['แนะนำสื่อ ป.1', 'ระบบสหกรณ์', 'จ่ายเงินยังไง', 'รับไฟล์ยังไง', 'สถานะคำสั่งซื้อ', 'คุยกับแอดมิน'];
+const lineMsgUrl = text => S.line && S.line.startsWith('@') ? `https://line.me/R/oaMessage/${encodeURIComponent(S.line)}/?${encodeURIComponent(text)}` : S.lineUrl || '';
+function chatTime(d = new Date()) { const z = n => String(n).padStart(2, '0'); return z(d.getHours()) + ':' + z(d.getMinutes()); }
+function pushMsg(m) { m.t = m.t || chatTime(); chatLog.push(m); chatLog = chatLog.slice(-60); store.set('kjf-chat', chatLog); drawMsgs(); }
+function miniCard(p) { return `<div class="mini">${cover(p, false)}<div><b>${esc(p.name)}</b>${priceHTML(p)}<div class="mbtn"><button type="button" data-open="${esc(p.id)}">ดูรายละเอียด</button>${p.plans || p.priceFrom ? '' : `<button type="button" data-add="${esc(p.id)}">${minPrice(p) === 0 ? 'รับฟรี' : 'ใส่ตะกร้า'}</button>`}</div></div></div>`; }
+function drawMsgs() {
+  $('msgs').innerHTML = chatLog.map(m => {
+    const who = m.from === 'me' ? 'me' : m.from === 'admin' ? 'admin' : 'bot';
+    const tag = who === 'admin' ? '<small class="who">แอดมิน</small>' : '';
+    const cards = (m.cards || []).map(byId).filter(Boolean).map(miniCard).join('');
+    const links = (m.links || []).map(l => `<a class="mlink" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join('');
+    const acts = (m.acts || []).map(a => `<button type="button" class="mlink" data-chat="${esc(a.do)}">${esc(a.label)}</button>`).join('');
+    return `<div class="msg ${who}">${tag}<p>${esc(m.text).replace(/\n/g, '<br>')}</p>${cards ? `<div class="cards">${cards}</div>` : ''}${links || acts ? `<div class="mlinks">${acts}${links}</div>` : ''}<time>${esc(m.t)}</time></div>`;
+  }).join('');
+  $('msgs').scrollTop = $('msgs').scrollHeight;
+  $('chatQuick').innerHTML = QUICK.map(q => `<button type="button" data-say="${esc(q)}">${esc(q)}</button>`).join('');
+  $('chatState').textContent = adminMode ? 'ส่งต่อแอดมินแล้ว · ' + (S.hours || 'ตอบในเวลาทำการ') : 'ผู้ช่วยตอบทันที · แอดมินตอบในเวลาทำการ';
+}
+const has = (t, ...w) => w.some(x => t.includes(x));
+function findProducts(t) {
+  const lv = Object.entries({ 'อนุบาล': 'k', 'ป.1': 'p1', 'ป.2': 'p1', 'ป.3': 'p1', 'ป.4': 'p4', 'ป.5': 'p4', 'ป.6': 'p4', 'ม.1': 'm1', 'ม.2': 'm1', 'ม.3': 'm1', 'ม.4': 'm4', 'ม.5': 'm4', 'ม.6': 'm4' }).find(([k]) => t.includes(k));
+  const words = t.replace(/แนะนำ|อยากได้|มี|ไหม|มั้ย|ครับ|ค่ะ|คะ|หน่อย|ขอ|ดู|สื่อ|ป\.\d|ม\.\d|อนุบาล/g, ' ').split(/\s+/).filter(w => w.length > 1);
+  let list = P.filter(p => (!lv || p.levels.includes(lv[1])) && (!words.length || words.some(w => (p.name + p.short + p.subject + p.details.join('')).includes(w))));
+  if (!list.length && lv) list = P.filter(p => p.levels.includes(lv[1]));
+  return list.slice(0, 3);
+}
+function botReply(raw) {
+  const t = raw.toLowerCase();
+  const sys = P.filter(p => p.cat === 'system');
+  if (has(t, 'แอดมิน', 'คนจริง', 'เจ้าหน้าที่', 'ติดต่อร้าน', 'คุยกับร้าน')) return toAdmin();
+  if (has(t, 'สถานะ', 'คำสั่งซื้อ', 'ออเดอร์', 'kjf')) {
+    const o = store.get('kjf-orders', [])[0];
+    if (!o) return { text: 'ยังไม่พบคำสั่งซื้อจากเครื่องนี้ ถ้าสั่งจากเครื่องอื่น พิมพ์เลขคำสั่งซื้อแล้วกด “คุยกับแอดมิน” ได้เลย' };
+    return { text: `คำสั่งซื้อล่าสุด ${o.no}\nสถานะ: ${o.status} · ยอด ฿${baht(o.total)}`, acts: [{ label: 'เปิดคำสั่งซื้อ', do: 'order:' + o.no }] };
+  }
+  if (has(t, 'จ่าย', 'โอน', 'ชำระ', 'ธนาคาร', 'พร้อมเพย์', 'qr', 'ตัดเงิน', 'สลิป')) return { text: 'ชำระได้ 2 แบบ\n1) แอปธนาคาร ตัดเงินอัตโนมัติ (ไทยพาณิชย์ กสิกรไทย กรุงศรี กรุงเทพ กรุงไทย) กดยืนยันในแอป ไม่ต้องส่งสลิป\n2) สแกน QR พร้อมเพย์ ได้ทุกธนาคาร แล้วส่งสลิปให้ร้าน\nเลือกได้ตอนกดสั่งซื้อในตะกร้าค่ะ' };
+  if (has(t, 'รับไฟล์', 'ดาวน์โหลด', 'ส่งไฟล์', 'ได้ไฟล์', 'กี่วัน')) return { text: 'ชำระเงินแล้ว ร้านส่งลิงก์ดาวน์โหลดไปที่อีเมลหรือ LINE ที่กรอกไว้ ปกติภายในวันเดียวกันค่ะ' };
+  if (has(t, 'ใบเสร็จ', 'ใบกำกับ', 'ในนามโรงเรียน')) return { text: 'ออกใบเสร็จในนามโรงเรียนได้ค่ะ กรอกชื่อโรงเรียนและเขียนในช่องหมายเหตุตอนสั่งซื้อ ร้านจะส่งใบเสร็จพร้อมไฟล์' };
+  if (has(t, 'คูปอง', 'ส่วนลด', 'โปร', 'ลดราคา')) { const sale = P.filter(p => p.was).slice(0, 3).map(p => p.id); return { text: 'ใส่รหัสคูปองได้ที่หน้าตะกร้าค่ะ ตอนนี้มีรายการลดราคาอยู่ด้วย', cards: sale }; }
+  if (has(t, 'ฟรี')) return { text: 'รายการที่รับได้ฟรีค่ะ', cards: P.filter(p => minPrice(p) === 0).map(p => p.id) };
+  if (has(t, 'ทดลอง', 'เดโม', 'demo')) return { text: 'ระบบสหกรณ์ CoopOne ทดลองใช้ได้ทันทีค่ะ ระบบอื่นขอดูตัวอย่างกับแอดมินได้', cards: ['coopone'] };
+  if (has(t, 'รายเดือน', 'ลิขสิทธิ์', 'กี่เครื่อง')) return { text: 'ระบบโรงเรียนไม่มีค่ารายเดือน จ่ายครั้งเดียวต่อ 1 โรงเรียน ใช้ได้ทุกเครื่องในโรงเรียนค่ะ' };
+  if (has(t, 'ทำเว็บ', 'เว็บไซต์', 'แฟ้มผลงาน', 'จ้าง', 'ตามสั่ง', 'pa', 'วิทยฐานะ')) return { text: 'รับทำเว็บแฟ้มผลงานครู เว็บโรงเรียน และระบบตามสั่งค่ะ', cards: P.filter(p => p.cat === 'service').map(p => p.id), acts: [{ label: 'คุยรายละเอียดกับแอดมิน', do: 'admin' }] };
+  if (has(t, 'ระบบ', 'สหกรณ์', 'เช็คชื่อ', 'คะแนน', 'ปพ', 'ออม', 'ห้องสมุด')) { const f = findProducts(t).filter(p => p.cat !== 'material'); return { text: f.length ? 'ระบบที่น่าจะตรงกับที่ต้องการค่ะ' : 'ระบบโรงเรียนที่ร้านมีค่ะ', cards: (f.length ? f : sys.slice(0, 3)).map(p => p.id) }; }
+  if (has(t, 'สวัสดี', 'hello', 'hi')) return { text: `สวัสดีค่ะ ยินดีต้อนรับสู่${S.name || 'ร้าน'} ถามเรื่องสื่อ ระบบ หรือการสั่งซื้อได้เลยค่ะ` };
+  if (has(t, 'ขอบคุณ')) return { text: 'ยินดีค่ะ ขอให้สอนสนุก ใจฟูทุกวันนะคะ' };
+  const f = findProducts(t);
+  if (f.length) return { text: 'ลองดูรายการเหล่านี้ค่ะ', cards: f.map(p => p.id) };
+  return { text: 'ผู้ช่วยยังตอบเรื่องนี้ไม่ได้ ส่งต่อให้แอดมินไหมคะ', acts: [{ label: 'ส่งต่อแอดมิน', do: 'admin:' + raw }] };
+}
+function toAdmin(first) {
+  adminMode = true; store.set('kjf-chat-admin', true);
+  const last = first || [...chatLog].reverse().find(m => m.from === 'me' && !/แอดมิน/.test(m.text))?.text || '';
+  const line = lineMsgUrl(`สวัสดีค่ะ สอบถามจากเว็บ (ห้อง ${room})${last ? ': ' + last : ''}`);
+  const links = line ? [{ label: 'คุยต่อทาง LINE', href: line }] : [];
+  if (chatApi) {
+    if (first) sendAdmin(first);
+    startPoll();
+    return { text: `ส่งต่อแอดมินแล้วค่ะ พิมพ์ข้อความต่อได้เลย แอดมินจะตอบในหน้าต่างนี้ (${S.hours || 'ในเวลาทำการ'})\nทิ้งอีเมลหรือเบอร์โทรไว้ด้วยก็ได้ค่ะ`, links };
+  }
+  const c = [S.phone && 'โทร ' + S.phone, S.email && 'อีเมล ' + S.email].filter(Boolean).join(' · ');
+  if (!links.length && !c) return { text: 'ร้านยังไม่ได้ตั้งค่าช่องทางติดต่อแอดมิน (ตั้งค่าที่ data.js)' };
+  return { text: 'ติดต่อแอดมินได้ทางนี้ค่ะ' + (c ? '\n' + c : ''), links };
+}
+async function sendAdmin(text) {
+  try {
+    const b = store.get('kjf-buyer', {});
+    await fetch(chatApi, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'chat', room, text, name: b.Name || '', contact: b.Email || b.Line || b.Phone || '', page: location.href.split('#')[0] }) });
+  } catch { pushMsg({ from: 'bot', text: 'ส่งข้อความถึงแอดมินไม่สำเร็จ ลองใหม่อีกครั้ง หรือคุยทาง LINE ค่ะ' }); }
+}
+async function poll() {
+  if (!chatApi || !adminMode) return;
+  try {
+    const r = await fetch(chatApi, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'chatPoll', room, after: lastRow }) });
+    const j = await r.json();
+    (j.replies || []).forEach(m => { pushMsg({ from: 'admin', text: String(m.text) }); lastRow = Math.max(lastRow, m.row); });
+    store.set('kjf-chat-row', lastRow);
+    if ((j.replies || []).length && $('chat').hidden) $('chatDot').hidden = false;
+  } catch {}
+}
+function startPoll() { clearInterval(pollT); if (chatApi && adminMode) { poll(); pollT = setInterval(poll, $('chat').hidden ? 30000 : 8000); } }
+function say(text) {
+  text = text.trim(); if (!text) return;
+  pushMsg({ from: 'me', text });
+  if (adminMode && chatApi && !/^(แนะนำ|จ่ายเงินยังไง|รับไฟล์ยังไง|สถานะคำสั่งซื้อ|ระบบสหกรณ์)/.test(text)) { sendAdmin(text); return; }
+  setTimeout(() => pushMsg({ from: 'bot', ...botReply(text) }), 350);
+}
+function openChat(open) {
+  $('chat').hidden = !open; $('chatFab').setAttribute('aria-expanded', open);
+  document.body.classList.toggle('chatting', open);
+  if (open) {
+    $('chatDot').hidden = true;
+    if (!chatLog.length) pushMsg({ from: 'bot', text: `สวัสดีค่ะ ${S.name || 'ร้าน'}ยินดีช่วยเลือกสื่อและระบบให้ค่ะ\nเลือกหัวข้อด้านล่าง หรือพิมพ์ถามได้เลย เช่น “ใบงาน ป.1” “จ่ายผ่านแอปธนาคารได้ไหม”` });
+    else drawMsgs();
+    setTimeout(() => $('chatIn').focus(), 50);
+  }
+  startPoll();
+}
+$('chatFab').onclick = () => openChat($('chat').hidden);
+$('chatClose').onclick = () => openChat(false);
+$('chatForm').onsubmit = e => { e.preventDefault(); say($('chatIn').value); $('chatIn').value = ''; };
+$('chat').addEventListener('click', e => {
+  const q = e.target.closest('[data-say]'); if (q) return say(q.dataset.say);
+  const a = e.target.closest('[data-chat]'); if (!a) return;
+  const d = a.dataset.chat;
+  if (d.startsWith('order:')) { const o = getOrder(d.slice(6)); if (o) showOrder(o); }
+  else if (d.startsWith('admin')) { pushMsg({ from: 'me', text: 'คุยกับแอดมิน' }); pushMsg({ from: 'bot', ...toAdmin(d.slice(6)) }); }
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('chat').hidden && !document.querySelector('dialog[open]')) openChat(false); });
+startPoll();
 
 saveCart(); renderAll(); route();
 }
