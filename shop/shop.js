@@ -2,6 +2,7 @@
 {
 const S = window.SHOP || {};
 const P = window.PRODUCTS || [];
+const SERVER = S.backend === 'server'; // ใช้เซิร์ฟเวอร์ของร้าน (server/): คูปอง สลิป และลิงก์ไฟล์ตรวจที่เซิร์ฟเวอร์
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const baht = n => { n = Number(n); const f = n % 1 ? 2 : 0; return n.toLocaleString('th-TH', { minimumFractionDigits: f, maximumFractionDigits: f }); };
@@ -33,6 +34,7 @@ const ART = {
   web: c => `<rect x="70" y="40" width="260" height="170" rx="12" fill="#000" opacity=".12" transform="translate(5 7)"/><rect x="70" y="40" width="260" height="170" rx="12" fill="#fff"/><rect x="70" y="40" width="260" height="26" rx="12" fill="#ece8f3"/><rect x="70" y="56" width="260" height="10" fill="#ece8f3"/>${['#ff5f57', '#febc2e', '#28c840'].map((f, i) => `<circle cx="${86 + i * 14}" cy="53" r="4.5" fill="${f}"/>`).join('')}<rect x="84" y="78" width="232" height="58" rx="8" fill="${shade(c, 70)}"/><circle cx="114" cy="107" r="18" fill="${c}"/><rect x="142" y="96" width="90" height="9" rx="4.5" fill="${c}"/><rect x="142" y="112" width="130" height="6" rx="3" fill="#fff"/>${[0, 1, 2].map(i => `<rect x="${84 + i * 80}" y="146" width="72" height="52" rx="8" fill="#f3f1f8"/><rect x="${92 + i * 80}" y="154" width="40" height="6" rx="3" fill="${c}"/>`).join('')}`,
 };
 function cover(p, label = true) {
+  if (p.img) return `<img class="cimg" src="${esc(p.img)}" alt="" loading="lazy">`;
   const c = p.color || '#ff6b57';
   const lv = p.levels.map(l => LEVELS[l]).join(' · ');
   return `<svg viewBox="0 0 400 260" aria-hidden="true"><rect width="400" height="260" fill="${c}"/><circle cx="350" cy="30" r="90" fill="${shade(c, 28)}"/><circle cx="30" cy="250" r="70" fill="${shade(c, -18)}"/>${(ART[p.kind] || ART.sheet)(c)}${label ? `<rect x="14" y="220" width="${Math.min(372, 24 + (esc(p.subject).length + lv.length + 3) * 10.5)}" height="28" rx="14" fill="#fff" opacity=".95"/><text x="27" y="239.5" font-family="Anuphan,sans-serif" font-size="15" font-weight="600" fill="#1f1a2e">${esc(p.subject)} · ${esc(lv)}</text>` : ''}</svg>`;
@@ -58,15 +60,16 @@ function priceHTML(p) {
 // ---------- ตะกร้า ----------
 let cart = store.get('kjf-cart', []).filter(x => byId(x.id));
 let coupon = store.get('kjf-coupon', '');
+let couponPct = store.get('kjf-coupon-pct', 0);
 const lineOf = x => { const p = byId(x.id); const pl = p.plans ? p.plans[x.plan || 0] : null; return { p, name: p.name + (pl ? ` (${pl.n})` : ''), price: pl ? pl.p : p.price }; };
 const inCart = id => cart.some(x => x.id === id);
 function totals() {
   const sub = cart.reduce((s, x) => s + lineOf(x).price, 0);
-  const pct = (S.coupons || {})[coupon] || 0;
+  const pct = coupon ? (SERVER ? couponPct : (S.coupons || {})[coupon] || 0) : 0;
   const disc = Math.round(sub * pct) / 100;
   return { sub, pct, disc, total: Math.max(0, sub - disc) };
 }
-function saveCart() { store.set('kjf-cart', cart); store.set('kjf-coupon', coupon); $('cartCount').textContent = cart.length; }
+function saveCart() { store.set('kjf-cart', cart); store.set('kjf-coupon', coupon); store.set('kjf-coupon-pct', couponPct); $('cartCount').textContent = cart.length; }
 function add(id, plan = 0) {
   const p = byId(id); if (!p) return;
   const ex = cart.find(x => x.id === id);
@@ -181,8 +184,13 @@ function renderCart() {
   ${t.pct ? `<div class="sumrow disc"><span>คูปอง ${esc(coupon)} ลด ${t.pct}%</span><span>−฿${baht(t.disc)}</span></div>` : ''}
   <div class="sumrow tot"><span>ยอดชำระ</span><span>฿${baht(t.total)}</span></div>
   <button type="button" class="primary" id="toCo">สั่งซื้อ</button></div>`;
-  $('cpForm').onsubmit = e => {
+  $('cpForm').onsubmit = async e => {
     e.preventDefault(); const v = $('cp').value.trim();
+    if (SERVER && v) {
+      try { const r = await api({ action: 'coupon', code: v }); coupon = r.code; couponPct = r.pct; toast('ใช้คูปองแล้ว ลด ' + r.pct + '%'); saveCart(); renderCart(); }
+      catch (err) { toast(err.message); }
+      return;
+    }
     const key = Object.keys(S.coupons || {}).find(k => k.toLowerCase() === v.toLowerCase());
     if (!v) { coupon = ''; } else if (key) { coupon = key; toast('ใช้คูปองแล้ว ลด ' + S.coupons[key] + '%'); } else { toast('ไม่พบรหัสคูปองนี้'); return; }
     saveCart(); renderCart();
@@ -244,8 +252,8 @@ $('coForm').onsubmit = async e => {
     const btn = $('coBtn'); btn.disabled = true; btn.textContent = 'กำลังเชื่อมต่อธนาคาร...';
     try {
       const r = await api({ action: 'charge', order, bank, platform: platform(), returnBase: location.origin + location.pathname });
-      order.no = r.no || order.no; order.chargeId = r.chargeId; order.total = r.amount ?? order.total;
-      saveOrder(order); cart = []; coupon = ''; saveCart();
+      order.no = r.no || order.no; order.key = r.key; order.chargeId = r.chargeId; order.total = r.amount ?? order.total;
+      saveOrder(order); cart = []; coupon = ''; couponPct = 0; saveCart();
       location.href = r.authorizeUri; // เปิดหน้ายืนยันของธนาคาร / แอปธนาคารบนมือถือ
       return;
     } catch (err) {
@@ -257,7 +265,7 @@ $('coForm').onsubmit = async e => {
   if (API && pay !== 'bank') {
     // บันทึกคำสั่งซื้อที่เซิร์ฟเวอร์ (เซิร์ฟเวอร์คิดยอดเองและออกเลขคำสั่งซื้อ)
     const btn = $('coBtn'); btn.disabled = true; btn.textContent = 'กำลังบันทึกคำสั่งซื้อ...';
-    try { const r = await api({ action: 'order', order }); order.no = r.no || order.no; order.total = r.total ?? order.total; order.synced = true; }
+    try { const r = await api({ action: 'order', order }); order.no = r.no || order.no; order.key = r.key; order.total = r.total ?? order.total; if (r.status) order.status = r.status; if (r.files) order.files = r.files; order.synced = true; }
     catch (err) {
       btn.disabled = false; payPick();
       $('coHint').textContent = 'บันทึกคำสั่งซื้อไม่สำเร็จ: ' + err.message; $('coHint').classList.add('err');
@@ -266,7 +274,7 @@ $('coForm').onsubmit = async e => {
     btn.disabled = false;
   }
   saveOrder(order);
-  cart = []; coupon = ''; saveCart(); renderAll();
+  cart = []; coupon = ''; couponPct = 0; saveCart(); renderAll();
   $('bNote').value = '';
   $('co').close();
   if (pay === 'bank') showBankDemo(order); else showOrder(order);
@@ -293,6 +301,7 @@ async function checkPay(no, tries = 0) {
   try {
     const r = await api({ action: 'status', chargeId: o.chargeId, no });
     if (r.orderStatus) o.status = r.orderStatus;
+    if (r.files) o.files = r.files;
     if (r.status === 'successful') o.paidAt = o.paidAt || localStamp();
     saveOrder(o);
     if (r.status === 'pending' && tries < 20) { showOrder(o, 'รอธนาคารยืนยัน...'); setTimeout(() => checkPay(no, tries + 1), 3000); return; }
@@ -317,7 +326,8 @@ function qrSVG(text) { if (typeof qrcode !== 'function') return ''; const q = qr
 function orderText(o) {
   return [`คำสั่งซื้อ ${o.no} (${o.at})`, `ผู้ซื้อ: ${o.buyer.Name}${o.buyer.School ? ' · ' + o.buyer.School : ''}`, ...o.items.map(i => `- ${i.name} ${i.price ? '฿' + baht(i.price) : 'ฟรี'}`), o.discount ? `ส่วนลด: ฿${baht(o.discount)}` : '', `ยอดชำระ: ฿${baht(o.total)}`, `รับไฟล์ทาง: ${[o.buyer.Email, o.buyer.Line && 'LINE ' + o.buyer.Line].filter(Boolean).join(', ')}`, o.note ? `หมายเหตุ: ${o.note}` : ''].filter(Boolean).join('\n');
 }
-const isPaid = o => ['ชำระแล้ว', 'ส่งไฟล์แล้ว'].includes(o.status);
+const isPaid = o => ['ชำระแล้ว', 'ส่งไฟล์แล้ว'].includes(o.status) || (SERVER && o.status === 'รอรับไฟล์');
+const fileBtns = o => (o.files || []).length ? `<div class="files">${o.files.map(f => `<a class="mlink" href="${esc(f.link)}" target="_blank" rel="noopener">เปิดไฟล์ ${esc(f.name)} ใน Google Drive</a>`).join('')}</div>` : '';
 function showOrder(o, checking) {
   const paid = isPaid(o);
   const payload = o.total > 0 && !paid && S.promptpay ? promptpayPayload(S.promptpay, o.total) : '';
@@ -325,30 +335,62 @@ function showOrder(o, checking) {
   const b = o.bank ? bankOf(o.bank) : null;
   let left, msg;
   if (o.total <= 0) {
-    left = `<div class="noqr"><div><b style="color:var(--ink)">ไม่ต้องชำระเงิน</b><p>ร้านจะส่งไฟล์ให้ทางอีเมลหรือ LINE ที่ให้ไว้</p></div></div>`;
-    msg = 'ส่งเลขคำสั่งซื้อให้ร้านเพื่อรับไฟล์';
+    left = `<div class="noqr"><div><b style="color:var(--ink)">ไม่ต้องชำระเงิน</b><p>${(o.files || []).length ? 'เปิดไฟล์ได้ทันทีที่ปุ่มด้านขวา' : 'ร้านจะส่งไฟล์ให้ทางอีเมลหรือ LINE ที่ให้ไว้'}</p></div></div>`;
+    msg = (o.files || []).length ? 'ลิงก์นี้เปิดได้อีกครั้งที่ “คำสั่งซื้อของฉัน”' : 'ส่งเลขคำสั่งซื้อให้ร้านเพื่อรับไฟล์';
   } else if (paid) {
     left = `<div class="okbox"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22"/><path d="M14 25l7 7 13-15"/></svg><b>ชำระเงินสำเร็จ</b><span>฿${baht(o.total)}${b ? ' · ' + b.n : ''}</span></div>`;
-    msg = 'ร้านได้รับเงินแล้ว จะส่งลิงก์ไฟล์ให้ทางอีเมลหรือ LINE ภายในวัน ไม่ต้องส่งสลิป';
+    msg = (o.files || []).length ? 'ร้านยืนยันยอดแล้ว เปิดไฟล์ได้ที่ปุ่มด้านล่าง และส่งลิงก์ไปทางอีเมลแล้ว' : 'ร้านได้รับเงินแล้ว จะส่งลิงก์ไฟล์ให้ทางอีเมลหรือ LINE ภายในวัน';
   } else if (checking) {
     left = `<div class="noqr"><div><span class="spin" aria-hidden="true"></span><p>${esc(checking)}</p></div></div>`;
     msg = 'อย่าเพิ่งปิดหน้านี้';
   } else {
     left = qr ? `<div class="qrbox"><div class="pp">PromptPay</div>${qr}<div class="amt">฿${baht(o.total)}</div><small>${esc(S.promptpayName || S.name)}</small></div>`
       : `<div class="noqr"><p>ร้านยังไม่ได้ตั้งค่าเลขพร้อมเพย์<br>โปรดติดต่อร้านเพื่อรับช่องทางชำระเงิน</p></div>`;
-    msg = (o.pay === 'bank' ? `การชำระผ่านแอปยังไม่สำเร็จ (${esc(o.status)}) สแกน QR นี้แทนได้ ` : '') + 'สแกน QR ด้วยแอปธนาคาร แล้วส่งสลิปพร้อมเลขคำสั่งซื้อให้ร้าน' + (S.line ? ' ทาง LINE ' + esc(S.line) : '');
+    msg = (o.pay === 'bank' ? `การชำระผ่านแอปยังไม่สำเร็จ (${esc(o.status)}) สแกน QR นี้แทนได้ ` : '') + (SERVER && o.key
+      ? 'สแกน QR ด้วยแอปธนาคาร แล้วแนบสลิปด้านล่าง เมื่อร้านยืนยันยอด ลิงก์ Google Drive จะขึ้นที่หน้านี้และส่งไปทางอีเมล'
+      : 'สแกน QR ด้วยแอปธนาคาร แล้วส่งสลิปพร้อมเลขคำสั่งซื้อให้ร้าน' + (S.line ? ' ทาง LINE ' + esc(S.line) : ''));
   }
   const retry = !paid && !checking && o.pay === 'bank' && o.chargeId && bankMode === 'live' ? '<button type="button" class="outline" id="reCheck">ตรวจผลอีกครั้ง</button>' : '';
   $('doneBody').innerHTML = `<div class="paid">${left}<div><span class="meta">เลขคำสั่งซื้อ · ${esc(o.status)}</span><div class="ono">${esc(o.no)}</div>
   <ul class="olist">${o.items.map(i => `<li><span>${esc(i.name)}</span><span>${i.price ? '฿' + baht(i.price) : 'ฟรี'}</span></li>`).join('')}${o.discount ? `<li><span>ส่วนลด</span><span>−฿${baht(o.discount)}</span></li>` : ''}<li><b>ยอดชำระ</b><b>฿${baht(o.total)}</b></li></ul>
   <p style="color:var(--sub)">${msg}</p>
-  <div class="btns">${qr ? '<button type="button" class="primary" id="saveQr">บันทึกรูป QR</button>' : ''}${retry}<button type="button" class="outline" id="cpOrder">คัดลอกรายละเอียด</button>${S.lineUrl && !paid && !checking && o.total > 0 ? `<a class="outline" href="${esc(S.lineUrl)}" target="_blank" rel="noopener">ส่งสลิปทาง LINE</a>` : ''}</div>
+  ${fileBtns(o)}
+  ${SERVER && o.key && o.total > 0 && !paid && !checking && o.pay !== 'bank' ? `<div class="slipup">${o.slip ? '<b>✓ ส่งสลิปแล้ว</b><span>รอร้านตรวจยอด หน้านี้จะอัปเดตเองเมื่อยืนยันแล้ว</span>' : '<b>แนบสลิปโอนเงิน</b><span>ช่วยให้ร้านยืนยันยอดได้เร็วขึ้น</span>'}<label class="outline filebtn">${o.slip ? 'ส่งสลิปใหม่' : 'เลือกรูปสลิป'}<input type="file" accept="image/*" id="slipIn" hidden></label></div>` : ''}
+  <div class="btns">${qr ? '<button type="button" class="primary" id="saveQr">บันทึกรูป QR</button>' : ''}${retry}<button type="button" class="outline" id="cpOrder">คัดลอกรายละเอียด</button>${S.lineUrl && !paid && !checking && o.total > 0 && !(SERVER && o.key) ? `<a class="outline" href="${esc(S.lineUrl)}" target="_blank" rel="noopener">ส่งสลิปทาง LINE</a>` : ''}</div>
   ${qr ? '<p class="hint" style="margin-top:10px">ใช้มือถือเครื่องเดียว: บันทึกรูป QR แล้วเปิดแอปธนาคาร เลือกสแกนจากรูปภาพ</p>' : ''}
   ${S.email && !paid ? `<p class="hint" style="margin-top:6px">หรือส่งอีเมลมาที่ ${esc(S.email)}</p>` : ''}</div></div>`;
   $('cpOrder').onclick = () => copy(orderText(o));
   if (qr) $('saveQr').onclick = () => saveQr(payload, o);
   if (retry) $('reCheck').onclick = () => checkPay(o.no);
+  if ($('slipIn')) $('slipIn').onchange = e => sendSlip(o, e.target.files[0]);
   openDlg($('done'));
+  watchOrder(o, paid || checking);
+}
+// ส่งสลิป (ย่อรูปก่อนส่ง)
+async function sendSlip(o, file) {
+  if (!file) return;
+  const box = $('doneBody').querySelector('.slipup'); if (box) box.classList.add('busy');
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    await api({ action: 'slip', no: o.no, key: o.key, image: c.toDataURL('image/jpeg', 0.85) });
+    o.slip = true; saveOrder(o); toast('ส่งสลิปแล้ว ร้านจะยืนยันยอดโดยเร็ว'); showOrder(o);
+  } catch (err) { toast(err.message || 'ส่งสลิปไม่สำเร็จ'); if (box) box.classList.remove('busy'); }
+}
+// รอร้านยืนยันยอด: ตรวจสถานะทุก 15 วินาทีขณะเปิดหน้าคำสั่งซื้อ
+let watchT;
+function watchOrder(o, stop) {
+  clearTimeout(watchT);
+  if (stop || !SERVER || !o.key || o.total <= 0) return;
+  watchT = setTimeout(async () => {
+    if (!$('done').open) return;
+    try {
+      const r = await api({ action: 'track', no: o.no, key: o.key });
+      if (r.status !== o.status || (r.files || []).length !== (o.files || []).length) { o.status = r.status; o.files = r.files || []; saveOrder(o); showOrder(o); if (isPaid(o)) toast('ร้านยืนยันยอดแล้ว เปิดไฟล์ได้เลย'); return; }
+    } catch { }
+    watchOrder(o);
+  }, 15000);
 }
 // บันทึก QR เป็นรูป PNG (พร้อมยอดเงิน) ให้เปิดสแกนจากแกลเลอรีในแอปธนาคาร
 function saveQr(payload, o) {
@@ -380,7 +422,7 @@ function renderOrders(msg = '') {
   $('ordBody').querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { $('orders').close(); showOrder(orders[+b.dataset.ord]); });
   $('ordBody').querySelectorAll('[data-sync]').forEach(b => b.onclick = async () => {
     const o = orders[+b.dataset.sync]; b.disabled = true; b.textContent = 'กำลังตรวจ...';
-    try { const r = await api({ action: 'track', no: o.no, contact: o.buyer.Email || o.buyer.Line }); o.status = r.status; o.files = r.files || []; saveOrder(o); renderOrders(); toast('สถานะล่าสุด: ' + r.status); }
+    try { const r = await api({ action: 'track', no: o.no, key: o.key, contact: o.buyer.Email || o.buyer.Line }); o.status = r.status; o.files = r.files || []; if (r.slip) o.slip = true; saveOrder(o); renderOrders(); toast('สถานะล่าสุด: ' + r.status); }
     catch (err) { b.disabled = false; b.textContent = 'อัปเดตสถานะ'; toast(err.message); }
   });
   const f = $('trackForm');
@@ -530,6 +572,33 @@ $('chat').addEventListener('click', e => {
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('chat').hidden && !document.querySelector('dialog[open]')) openChat(false); });
 startPoll();
+
+// ---------- ข่าวและโปรโมชัน (โพสจากหน้าแอดมิน) ----------
+const POSTS = window.POSTS || [];
+function postLink(p) {
+  if (!p.link) return '';
+  const own = p.link.startsWith('#');
+  return `<a class="primary" href="${esc(p.link)}"${own ? '' : ' target="_blank" rel="noopener"'}>${esc(p.link_text || 'ดูรายละเอียด')}</a>`;
+}
+function openPost(id) {
+  const p = POSTS.find(x => String(x.id) === String(id)); if (!p) return;
+  $('postTitle').textContent = p.tag || 'ข่าว';
+  $('postBody').innerHTML = `<article class="postfull">${p.image ? `<img src="${esc(p.image)}" alt="">` : ''}<div><span class="meta">${esc(p.at || '')}</span><h3>${esc(p.title)}</h3>${String(p.body || '').split(/\n{2,}/).map(t => `<p>${esc(t).replace(/\n/g, '<br>')}</p>`).join('')}<div class="btns">${postLink(p)}</div></div></article>`;
+  const a = $('postBody').querySelector('a[href^="#"]'); if (a) a.addEventListener('click', () => $('postDlg').close());
+  openDlg($('postDlg'));
+}
+if (POSTS.length) {
+  $('news').hidden = false;
+  $('newsList').innerHTML = POSTS.slice(0, 6).map(p => `<button type="button" class="ncard" data-post="${esc(p.id)}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : `<span class="nimg">${esc(p.tag || 'ข่าว')}</span>`}<span class="ntxt"><small>${esc(p.tag || 'ข่าว')} · ${esc(String(p.at || '').slice(0, 10))}</small><b>${esc(p.title)}</b><span>${esc(String(p.body || '').slice(0, 110))}${String(p.body || '').length > 110 ? '…' : ''}</span></span></button>`).join('');
+  $('newsList').onclick = e => { const b = e.target.closest('[data-post]'); if (b) openPost(b.dataset.post); };
+  const pin = POSTS.find(p => p.pinned);
+  if (pin && store.get('kjf-annc-x', '') !== String(pin.id) + pin.title) {
+    $('annc').hidden = false;
+    $('annc').innerHTML = `<div class="wrap"><button type="button" class="alink" data-post="${esc(pin.id)}"><b>${esc(pin.tag || 'ประกาศ')}</b> ${esc(pin.title)} ›</button><button type="button" class="ax" aria-label="ปิดประกาศ">×</button></div>`;
+    $('annc').querySelector('.alink').onclick = () => openPost(pin.id);
+    $('annc').querySelector('.ax').onclick = () => { $('annc').hidden = true; store.set('kjf-annc-x', String(pin.id) + pin.title); };
+  }
+}
 
 saveCart(); renderAll(); route();
 }

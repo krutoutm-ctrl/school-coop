@@ -343,3 +343,32 @@ body.chatting .chatfab{display:none}
 .toc a{border:1.5px solid var(--line);border-radius:999px;padding:8px 14px;text-decoration:none;font-weight:500;min-height:40px}
 .toc a:hover{border-color:var(--heart);color:var(--heart-d)}
 .form .hint a{color:var(--heart-d)}
+
+/* ข่าวและโปรโมชัน */
+.annc{background:var(--ink);color:var(--bg)}
+.annc .wrap{display:flex;align-items:center;gap:10px;min-height:42px}
+.alink{flex:1;min-width:0;background:none;border:0;color:inherit;text-align:left;cursor:pointer;font-size:15px;padding:8px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alink b{background:var(--heart);color:#fff;border-radius:999px;padding:1px 10px;margin-right:8px;font-weight:600;font-size:13.5px}
+.ax{background:none;border:0;color:inherit;font-size:24px;width:40px;height:40px;cursor:pointer;flex:none;opacity:.8}
+.news{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:18px}
+.ncard{display:flex;flex-direction:column;text-align:left;background:var(--card);border:0;border-radius:20px;overflow:hidden;box-shadow:var(--sh);cursor:pointer;padding:0;color:inherit;font:inherit;transition:transform .15s}
+.ncard:hover{transform:translateY(-3px)}
+.ncard img,.nimg{width:100%;aspect-ratio:16/9;object-fit:cover;display:grid;place-items:center;background:linear-gradient(135deg,var(--sun),#ff8fb8 60%,var(--heart));color:#fff;font-family:var(--f-h);font-size:24px}
+.ntxt{display:grid;gap:6px;padding:14px 16px 18px}
+.ntxt small{color:var(--heart-d);font-weight:600;font-size:13.5px}
+.ntxt b{font-family:var(--f-h);font-weight:500;font-size:19px;line-height:1.35}
+.ntxt span{color:var(--sub);font-size:15px}
+.postfull{display:grid}
+.postfull img{width:100%;max-height:420px;object-fit:cover}
+.postfull>div{padding:20px 22px 24px;display:grid;gap:10px}
+.postfull h3{font-size:clamp(22px,3vw,28px)}
+.postfull p{color:var(--sub);line-height:1.7}
+.cimg{width:100%;height:100%;object-fit:cover;display:block}
+/* แนบสลิป */
+.slipup{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;background:var(--soft);border-radius:14px;padding:12px 14px;margin:12px 0}
+.slipup b{grid-column:1}.slipup span{grid-column:1;color:var(--muted);font-size:14px}
+.slipup label{grid-column:2;grid-row:1/3;cursor:pointer}
+.slipup.busy{opacity:.6;pointer-events:none}
+.files{display:grid;gap:8px;margin:12px 0}
+.files .mlink{border-radius:14px;min-height:46px;padding:8px 16px;justify-content:center;text-align:center;font-size:15px;background:var(--heart);color:#fff;line-height:1.35}
+.files .mlink:hover{background:var(--heart-d)}

@@ -1,0 +1,30 @@
+[Unit]
+Description=ครูไทยใจฟู ร้านค้าออนไลน์
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kjf
+Group=kjf
+WorkingDirectory=__APP__/server
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node --no-warnings=ExperimentalWarning server.js
+Restart=always
+RestartSec=3
+# ความปลอดภัย: เขียนได้เฉพาะโฟลเดอร์ข้อมูล
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=__APP__/server/data
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

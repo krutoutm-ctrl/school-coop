@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>หลังร้าน ครูไทยใจฟู</title>
-<meta name="claude:search" content="หน้าผู้ดูแลร้านครูไทยใจฟู สำหรับเจ้าของร้านดูยอดขาย จัดการคำสั่งซื้อ เปลี่ยนสถานะ ส่งไฟล์ให้ลูกค้า ตอบแชท ใส่ลิงก์ไฟล์สินค้า และตรวจสุขภาพระบบ หน้าตาเป็นแดชบอร์ดโทนชมพูมีแถบเมนูด้านซ้าย คล้ายระบบหลังบ้านร้านค้าออนไลน์">
+<meta name="claude:search" content="หน้าผู้ดูแลร้านครูไทยใจฟู สำหรับเจ้าของร้านดูภาพรวมยอดขาย สรุปยอดตามช่วงวันที่ ยืนยันยอดโอนพร้อมดูสลิป ส่งลิงก์ Google Drive ให้ลูกค้า จัดการคำสั่งซื้อ ตอบแชท โพสสินค้าและข่าวโปรโมชัน คูปอง ตั้งค่าร้าน และผู้ดูแล หน้าตาเป็นแดชบอร์ดโทนชมพูขาว มีเมนูด้านซ้ายแบ่งหมวด การ์ดสถิติ และกราฟแท่ง">
+<meta name="theme-color" content="#ffb3cf">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232a1420'/%3E%3Cpath d='M32 50C18 40 12 33 12 25a10 10 0 0 1 20-3 10 10 0 0 1 20 3c0 8-6 15-20 25z' fill='%23e6287a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,84 +15,223 @@
 <link rel="stylesheet" href="admin.css">
 </head>
 <body class="adm">
-<p class="demo" id="demoBar" hidden>โหมดตัวอย่าง: ข้อมูลในหน้านี้เป็นข้อมูลสมมติ ยังไม่ได้เชื่อมระบบหลังบ้าน (ใส่ api ใน data.js)</p>
+<p class="demo" id="demoBar" hidden>โหมดตัวอย่าง: ข้อมูลในหน้านี้เป็นข้อมูลสมมติ เปลี่ยนแปลงอะไรก็ไม่บันทึกจริง</p>
 
+<!-- เข้าสู่ระบบ -->
 <section class="login" id="login" hidden>
+  <div class="lart" aria-hidden="true">
+    <svg viewBox="0 0 48 48"><rect width="48" height="48" rx="14" fill="#fff"/><path d="M24 38C13 30 9 25 9 19a7.5 7.5 0 0 1 15-2.4A7.5 7.5 0 0 1 39 19c0 6-4 11-15 19z" fill="var(--heart)"/></svg>
+    <h2>หลังร้าน<br>ครูไทยใจฟู</h2>
+    <ul><li>ยืนยันยอดโอน ส่งลิงก์ Google Drive อัตโนมัติ</li><li>ตอบแชทลูกค้า สรุปยอดขาย</li><li>โพสสินค้าและข่าวโปรโมชัน</li></ul>
+  </div>
   <form class="lcard" id="loginForm">
-    <svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="var(--sun)"/><path d="M24 38C13 30 9 25 9 19a7.5 7.5 0 0 1 15-2.4A7.5 7.5 0 0 1 39 19c0 6-4 11-15 19z" fill="var(--heart)"/></svg>
-    <h1>หลังร้าน ครูไทยใจฟู</h1>
-    <p>สำหรับเจ้าของร้านเท่านั้น</p>
-    <label for="pw">รหัสผู้ดูแล</label>
+    <h1>เข้าสู่ระบบ</h1>
+    <p>สำหรับเจ้าของร้านและผู้ดูแลเท่านั้น</p>
+    <label for="user" id="userLbl">ชื่อผู้ใช้</label>
+    <input id="user" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label for="pw">รหัสผ่าน</label>
     <input id="pw" type="password" autocomplete="current-password" required>
     <p class="hint err" id="loginErr" role="alert"></p>
     <button class="primary" type="submit" id="loginBtn">เข้าสู่ระบบ</button>
-    <a class="back" href="index.html">กลับหน้าร้าน</a>
+    <a class="back" href="index.html">‹ กลับหน้าร้าน</a>
   </form>
 </section>
 
 <div class="shell" id="shell" hidden>
-  <aside class="side">
-    <a class="brand" href="index.html" target="_blank" rel="noopener">
+  <aside class="side" id="side">
+    <a class="brand" href="index.html" target="_blank" rel="noopener" title="เปิดหน้าร้าน">
       <svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="var(--sun)"/><path d="M24 38C13 30 9 25 9 19a7.5 7.5 0 0 1 15-2.4A7.5 7.5 0 0 1 39 19c0 6-4 11-15 19z" fill="var(--heart)"/></svg>
-      <span><b>ครูไทยใจฟู</b><small>หลังร้าน</small></span>
+      <span><b id="sideShop">ครูไทยใจฟู</b><small>หลังร้าน</small></span>
     </a>
-    <nav class="tabs" aria-label="เมนูหลังร้าน">
-      <a href="#dash" data-v="dash">ภาพรวม</a>
-      <a href="#orders" data-v="orders">คำสั่งซื้อ <i id="bTodo" hidden></i></a>
-      <a href="#chats" data-v="chats">แชท <i id="bChat" hidden></i></a>
-      <a href="#files" data-v="files">ไฟล์สินค้า <i id="bFiles" hidden></i></a>
-      <a href="#system" data-v="system">ระบบ</a>
-    </nav>
-    <button type="button" class="ghost out" id="logout">ออกจากระบบ</button>
+    <nav class="tabs" id="tabs" aria-label="เมนูหลังร้าน"></nav>
+    <a class="side-shop" href="index.html" target="_blank" rel="noopener">เปิดหน้าร้าน ↗</a>
   </aside>
+  <div class="scrim" id="scrim" hidden></div>
 
-  <main class="pane">
-    <section id="v-dash" class="view">
-      <header class="vh"><h1 id="dashTitle">ภาพรวม</h1><button type="button" class="outline" data-reload>รีเฟรช</button></header>
-      <div class="kpis" id="kpis"></div>
-      <div class="cols">
-        <article class="box"><h2>ยอดขาย 14 วันล่าสุด</h2><div class="chart" id="chart"></div></article>
-        <article class="box"><h2>สถานะคำสั่งซื้อ</h2><div id="statusBars"></div></article>
+  <div class="main">
+    <header class="topbar">
+      <button type="button" class="iconbtn menu" id="menuBtn" aria-label="เปิดเมนู" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div class="crumb"><small id="crumbGroup"></small><h1 id="viewTitle">ภาพรวม</h1></div>
+      <div class="tright">
+        <button type="button" class="iconbtn" data-reload aria-label="รีเฟรช" title="รีเฟรช"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
+        <div class="mebox" id="meBox">
+          <span class="ava" id="meAva">ค</span>
+          <span class="mtext"><b id="meName">ผู้ดูแล</b><small id="meRole"></small></span>
+          <button type="button" class="ghost" id="logout">ออกจากระบบ</button>
+        </div>
       </div>
-      <article class="box"><h2>ขายดี</h2><ol class="top" id="top"></ol></article>
-    </section>
+    </header>
 
-    <section id="v-orders" class="view" hidden>
-      <header class="vh"><h1>คำสั่งซื้อ</h1><button type="button" class="outline" data-reload>รีเฟรช</button></header>
-      <div class="bar2">
-        <label class="sr" for="oq">ค้นหาคำสั่งซื้อ</label>
-        <input id="oq" type="search" placeholder="ค้นหาเลขคำสั่งซื้อ ชื่อ โรงเรียน อีเมล">
-      </div>
-      <div class="chips" id="ofilter" role="group" aria-label="กรองตามสถานะ"></div>
-      <p class="hint" id="ocount"></p>
-      <div class="scroll"><table class="tbl stack" id="otbl"><thead><tr><th>เลขคำสั่งซื้อ</th><th>เวลา</th><th>ลูกค้า</th><th>รายการ</th><th>ยอด</th><th>ชำระ</th><th>สถานะ</th></tr></thead><tbody></tbody></table></div>
-    </section>
+    <main class="pane" id="pane">
+      <!-- ภาพรวม -->
+      <section id="v-dash" class="view">
+        <div class="hello"><div><h2 id="hello">สวัสดี</h2><p id="today"></p></div><a class="primary" href="#confirm" id="helloCta">ยืนยันยอดที่รออยู่</a></div>
+        <p class="alert" id="dashAlert" hidden></p>
+        <div class="kpis" id="kpis"></div>
+        <div class="grid g-21">
+          <article class="box"><header class="bh"><h3>ยอดขาย 14 วันล่าสุด</h3><a href="#report" class="more">สรุปยอดทั้งหมด ›</a></header><div class="chart" id="chart"></div></article>
+          <article class="box"><header class="bh"><h3>สถานะคำสั่งซื้อ</h3></header><div id="statusBars"></div></article>
+        </div>
+        <div class="grid g-21">
+          <article class="box"><header class="bh"><h3>รอยืนยันยอด</h3><a href="#confirm" class="more">ดูทั้งหมด ›</a></header><div class="wlist" id="waitList"></div></article>
+          <article class="box"><header class="bh"><h3>ขายดี</h3></header><ol class="top" id="top"></ol></article>
+        </div>
+      </section>
 
-    <section id="v-chats" class="view" hidden>
-      <header class="vh"><h1>แชทกับลูกค้า</h1><span class="hint">อัปเดตอัตโนมัติทุก 10 วินาที</span></header>
-      <div class="inbox">
-        <div class="rooms" id="rooms"></div>
-        <div class="thread" id="thread"><div class="blank"><p>เลือกห้องแชททางซ้าย</p></div></div>
-      </div>
-    </section>
+      <!-- สรุปยอด -->
+      <section id="v-report" class="view" hidden>
+        <div class="toolbar">
+          <div class="chips" id="rPreset" role="group" aria-label="ช่วงเวลา"></div>
+          <div class="range"><label>ตั้งแต่<input type="date" id="rFrom"></label><label>ถึง<input type="date" id="rTo"></label></div>
+          <div class="tools"><a class="outline" id="rCsv" href="#" download>ดาวน์โหลด CSV</a><button type="button" class="outline" id="rPrint">พิมพ์</button></div>
+        </div>
+        <h2 class="print-only" id="rPrintTitle"></h2>
+        <div class="kpis" id="rKpis"></div>
+        <article class="box"><header class="bh"><h3>ยอดขายรายวัน</h3><span class="hint" id="rRange"></span></header><div class="chart long" id="rChart"></div></article>
+        <div class="grid g-21">
+          <article class="box"><header class="bh"><h3>ยอดขายตามสินค้า</h3></header><div class="scroll"><table class="tbl plain" id="rProd"><thead><tr><th>สินค้า</th><th class="num">จำนวน</th><th class="num">ยอดขาย</th><th>สัดส่วน</th></tr></thead><tbody></tbody></table></div></article>
+          <div class="stackcol">
+            <article class="box"><header class="bh"><h3>ตามหมวด</h3></header><div id="rCat"></div></article>
+            <article class="box"><header class="bh"><h3>ตามวิธีชำระ</h3></header><div id="rMeth"></div></article>
+            <article class="box"><header class="bh"><h3>คูปองที่ใช้</h3></header><div id="rCoupon"></div></article>
+          </div>
+        </div>
+      </section>
 
-    <section id="v-files" class="view" hidden>
-      <header class="vh"><h1>ไฟล์สินค้า</h1><button type="button" class="primary" id="saveFiles">บันทึกลิงก์</button></header>
-      <p class="hint">ใส่ลิงก์ Google Drive ของไฟล์แต่ละรายการ ตั้งค่าแชร์เป็น “ทุกคนที่มีลิงก์ดูได้” ระบบจะส่งลิงก์ให้ลูกค้าทางอีเมลเมื่อชำระเงินแล้ว ลิงก์เก็บไว้ที่ Google Sheets ของร้าน ไม่อยู่ในหน้าเว็บ</p>
-      <div class="flist" id="flist"></div>
-    </section>
+      <!-- รอยืนยันยอด -->
+      <section id="v-confirm" class="view" hidden>
+        <p class="lead">ตรวจยอดเงินเข้าในแอปธนาคารของร้าน เทียบกับสลิปที่ลูกค้าส่งมา แล้วกด “ยืนยันยอด” ระบบจะส่งลิงก์ Google Drive ให้ลูกค้าทางอีเมลทันที และลูกค้าเปิดลิงก์ได้ที่หน้า “คำสั่งซื้อของฉัน”</p>
+        <div class="cgrid" id="cgrid"></div>
+      </section>
 
-    <section id="v-system" class="view" hidden>
-      <header class="vh"><h1>สุขภาพระบบ</h1><button type="button" class="outline" data-reload>ตรวจอีกครั้ง</button></header>
-      <ul class="checks" id="checks"></ul>
-      <article class="box"><h2>บันทึกระบบล่าสุด</h2><div class="scroll"><table class="tbl stack" id="logs"><thead><tr><th>เวลา</th><th>ประเภท</th><th>รายละเอียด</th></tr></thead><tbody></tbody></table></div></article>
-    </section>
-  </main>
+      <!-- คำสั่งซื้อ -->
+      <section id="v-orders" class="view" hidden>
+        <div class="toolbar">
+          <div class="search"><label class="sr" for="oq">ค้นหาคำสั่งซื้อ</label><input id="oq" type="search" placeholder="ค้นหาเลขคำสั่งซื้อ ชื่อ โรงเรียน อีเมล"></div>
+          <div class="tools"><a class="outline" id="oCsv" href="#" download data-f="export">ดาวน์โหลด CSV</a></div>
+        </div>
+        <div class="chips" id="ofilter" role="group" aria-label="กรองตามสถานะ"></div>
+        <p class="hint" id="ocount"></p>
+        <div class="scroll"><table class="tbl stack" id="otbl"><thead><tr><th>เลขคำสั่งซื้อ</th><th>เวลา</th><th>ลูกค้า</th><th>รายการ</th><th class="num">ยอด</th><th>ชำระ</th><th>สถานะ</th></tr></thead><tbody></tbody></table></div>
+      </section>
+
+      <!-- แชท -->
+      <section id="v-chats" class="view" hidden>
+        <div class="inbox">
+          <div class="rooms" id="rooms"></div>
+          <div class="thread" id="thread"><div class="blank"><p>เลือกห้องแชททางซ้ายเพื่อตอบลูกค้า</p><small>อัปเดตอัตโนมัติทุก 10 วินาที</small></div></div>
+        </div>
+      </section>
+
+      <!-- สินค้า -->
+      <section id="v-products" class="view" hidden>
+        <div class="toolbar">
+          <div class="chips" id="pfilter" role="group" aria-label="หมวดสินค้า"></div>
+          <div class="tools"><button type="button" class="primary" id="newProduct">+ โพสสินค้าใหม่</button></div>
+        </div>
+        <div class="pgrid" id="pgrid"></div>
+      </section>
+
+      <!-- ลิงก์ Google Drive -->
+      <section id="v-files" class="view" hidden>
+        <div class="toolbar"><p class="lead">วางลิงก์ Google Drive ของแต่ละสินค้า ตั้งค่าแชร์เป็น “ทุกคนที่มีลิงก์ดูได้” ระบบจะส่งลิงก์ให้ลูกค้าเมื่อยืนยันยอดแล้ว ลิงก์ไม่แสดงบนหน้าเว็บ</p><div class="tools"><button type="button" class="primary" id="saveFiles">บันทึกลิงก์</button></div></div>
+        <div class="flist" id="flist"></div>
+      </section>
+
+      <!-- โพส -->
+      <section id="v-posts" class="view" hidden>
+        <div class="toolbar"><p class="lead">โพสข่าว โปรโมชัน หรือบทความ จะแสดงที่หน้าร้านในส่วน “ข่าวและโปรโมชัน” โพสที่ปักหมุดจะขึ้นเป็นแถบประกาศด้านบนสุด</p><div class="tools"><button type="button" class="primary" id="newPost">+ เขียนโพส</button></div></div>
+        <div class="postlist" id="postlist"></div>
+      </section>
+
+      <!-- คูปอง -->
+      <section id="v-coupons" class="view" hidden>
+        <div class="grid g-12">
+          <form class="box form2" id="cpForm">
+            <header class="bh"><h3 id="cpTitle">สร้างคูปอง</h3></header>
+            <label>รหัสคูปอง<input name="code" required maxlength="30" placeholder="เช่น ใจฟู10"></label>
+            <div class="row2"><label>ส่วนลด (%)<input name="pct" type="number" min="1" max="100" step="0.5" required></label><label>ใช้ได้ (ครั้ง)<input name="max_uses" type="number" min="0" placeholder="0 = ไม่จำกัด"></label></div>
+            <label>หมดอายุ<input name="expires" type="date"></label>
+            <label>บันทึก<input name="note" maxlength="100" placeholder="เช่น แจกในเพจ Facebook"></label>
+            <label class="chk"><input type="checkbox" name="active" checked> เปิดใช้งาน</label>
+            <div class="btns"><button class="primary" type="submit">บันทึกคูปอง</button><button class="ghost" type="reset" id="cpReset">ล้างฟอร์ม</button></div>
+          </form>
+          <article class="box"><header class="bh"><h3>คูปองทั้งหมด</h3></header><div class="scroll"><table class="tbl plain stack" id="cptbl"><thead><tr><th>รหัส</th><th class="num">ส่วนลด</th><th>ใช้ไปแล้ว</th><th>หมดอายุ</th><th>สถานะ</th><th></th></tr></thead><tbody></tbody></table></div></article>
+        </div>
+      </section>
+
+      <!-- ตั้งค่าร้าน -->
+      <section id="v-settings" class="view" hidden>
+        <form id="setForm" class="setform">
+          <article class="box form2"><header class="bh"><h3>ข้อมูลร้าน</h3></header>
+            <label>ชื่อร้าน<input name="name" required maxlength="120"></label>
+            <label>คำโปรย<input name="tagline" maxlength="120"></label>
+            <div class="row2"><label>ชื่อผู้ประกอบการ<input name="ownerName" maxlength="120" placeholder="แสดงท้ายเว็บและหน้านโยบาย"></label><label>เวลาทำการ<input name="hours" maxlength="120"></label></div>
+            <label>ที่อยู่<textarea name="address" rows="2" maxlength="300"></textarea></label>
+          </article>
+          <article class="box form2"><header class="bh"><h3>ช่องทางติดต่อ</h3></header>
+            <div class="row2"><label>LINE ID / LINE OA<input name="line" maxlength="60" placeholder="@kruthaijaifoo"></label><label>ลิงก์เพิ่มเพื่อน LINE<input name="lineUrl" type="url" placeholder="https://line.me/R/ti/p/@..."></label></div>
+            <div class="row2"><label>อีเมลร้าน<input name="email" type="email"></label><label>เบอร์โทร<input name="phone" maxlength="20"></label></div>
+            <label>เพจ Facebook<input name="facebook" type="url" placeholder="https://facebook.com/..."></label>
+          </article>
+          <article class="box form2"><header class="bh"><h3>การรับเงิน</h3></header>
+            <div class="row2"><label>เลขพร้อมเพย์<input name="promptpay" inputmode="numeric" maxlength="13" placeholder="เบอร์มือถือ 10 หลัก หรือเลขบัตร 13 หลัก"></label><label>ชื่อบัญชีพร้อมเพย์<input name="promptpayName" maxlength="120"></label></div>
+            <label class="chk"><input type="checkbox" name="bankPay"> เปิดตัดเงินผ่านแอปธนาคาร (ต้องใส่คีย์ Opn Payments ในไฟล์ตั้งค่าเซิร์ฟเวอร์)</label>
+            <label class="chk"><input type="checkbox" name="sampleNote"> แสดงบรรทัด “รายการและราคาเป็นตัวอย่าง” ที่หน้าร้าน</label>
+            <ul class="srv" id="srvInfo"></ul>
+          </article>
+          <div class="savebar"><span class="hint" id="setHint">แก้ไขแล้วกดบันทึก หน้าร้านจะเปลี่ยนทันที</span><button class="primary" type="submit" id="setSave">บันทึกการตั้งค่า</button></div>
+        </form>
+        <form class="box form2 narrow" id="pwForm">
+          <header class="bh"><h3>เปลี่ยนรหัสผ่านของฉัน</h3></header>
+          <label>รหัสผ่านปัจจุบัน<input name="current" type="password" autocomplete="current-password" required></label>
+          <div class="row2"><label>รหัสผ่านใหม่<input name="next" type="password" autocomplete="new-password" minlength="10" required></label><label>พิมพ์อีกครั้ง<input name="again" type="password" autocomplete="new-password" minlength="10" required></label></div>
+          <div class="btns"><button class="outline" type="submit">เปลี่ยนรหัสผ่าน</button></div>
+        </form>
+      </section>
+
+      <!-- ผู้ดูแล -->
+      <section id="v-admins" class="view" hidden>
+        <div class="grid g-12">
+          <form class="box form2" id="adForm">
+            <header class="bh"><h3 id="adTitle">เพิ่มผู้ดูแล</h3></header>
+            <input type="hidden" name="id">
+            <label>ชื่อผู้ใช้ (ใช้เข้าสู่ระบบ)<input name="username" autocapitalize="none" pattern="[a-zA-Z0-9._\-]{3,40}" required></label>
+            <label>ชื่อที่แสดง<input name="name" maxlength="60" placeholder="เช่น ครูแอน (แอดมิน)"></label>
+            <label>สิทธิ์<select name="role"><option value="staff">พนักงาน: คำสั่งซื้อ แชท สินค้า โพส</option><option value="owner">เจ้าของร้าน: ทุกเมนู</option></select></label>
+            <label><span id="adPwLbl">รหัสผ่าน</span><input name="password" type="password" autocomplete="new-password" minlength="10"></label>
+            <label class="chk"><input type="checkbox" name="active" checked> เปิดใช้งาน</label>
+            <div class="btns"><button class="primary" type="submit">บันทึก</button><button class="ghost" type="reset" id="adReset">ล้างฟอร์ม</button></div>
+          </form>
+          <article class="box"><header class="bh"><h3>ผู้ดูแลทั้งหมด</h3></header><div class="scroll"><table class="tbl plain stack" id="adtbl"><thead><tr><th>ชื่อ</th><th>สิทธิ์</th><th>เข้าใช้ล่าสุด</th><th>สถานะ</th><th></th></tr></thead><tbody></tbody></table></div></article>
+        </div>
+      </section>
+
+      <!-- ระบบ -->
+      <section id="v-system" class="view" hidden>
+        <ul class="checks" id="checks"></ul>
+        <div class="btnrow" id="sysBtns"></div>
+        <article class="box"><header class="bh"><h3>บันทึกระบบล่าสุด</h3></header><div class="scroll"><table class="tbl plain stack" id="logs"><thead><tr><th>เวลา</th><th>ประเภท</th><th>รายละเอียด</th></tr></thead><tbody></tbody></table></div></article>
+      </section>
+    </main>
+  </div>
 </div>
 
-<dialog id="od" class="modal" aria-labelledby="odTitle">
+<dialog id="od" class="modal wide" aria-labelledby="odTitle">
   <div class="mhead"><h3 id="odTitle">คำสั่งซื้อ</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
   <div id="odBody"></div>
+</dialog>
+<dialog id="pe" class="modal wide" aria-labelledby="peTitle">
+  <div class="mhead"><h3 id="peTitle">สินค้า</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
+  <div id="peBody"></div>
+</dialog>
+<dialog id="ps" class="modal wide" aria-labelledby="psTitle">
+  <div class="mhead"><h3 id="psTitle">โพส</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
+  <div id="psBody"></div>
+</dialog>
+<dialog id="img" class="modal" aria-label="สลิป">
+  <div class="mhead"><h3>สลิปโอนเงิน</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
+  <div class="imgview"><img id="imgView" alt="สลิปโอนเงินของลูกค้า"></div>
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

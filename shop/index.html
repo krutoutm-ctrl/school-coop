@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="shop.css">
 </head>
 <body>
+<div class="annc" id="annc" hidden></div>
 <header class="top">
   <div class="wrap bar">
     <a class="brand" href="#top" aria-label="ครูไทยใจฟู หน้าแรก">
@@ -150,6 +151,13 @@
     </div>
   </section>
 
+  <section class="band soft" id="news" hidden>
+    <div class="wrap">
+      <div class="sechead"><div><h2>ข่าวและโปรโมชัน</h2><p>อัปเดตสินค้าใหม่ ส่วนลด และเรื่องน่ารู้จากร้าน</p></div></div>
+      <div class="news" id="newsList"></div>
+    </div>
+  </section>
+
   <section class="band" id="materials">
     <div class="wrap">
       <div class="sechead">
@@ -246,6 +254,10 @@
 </footer>
 
 <!-- รายละเอียดสินค้า -->
+<dialog id="postDlg" class="modal" aria-labelledby="postTitle">
+  <div class="mhead"><h3 id="postTitle">ข่าว</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
+  <div id="postBody"></div>
+</dialog>
 <dialog id="pd" class="modal" aria-labelledby="pdName">
   <div class="mhead"><span></span><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
   <div id="pdBody"></div>

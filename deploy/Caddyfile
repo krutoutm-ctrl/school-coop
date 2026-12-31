@@ -1,0 +1,18 @@
+# Caddy ขอใบรับรอง HTTPS ให้อัตโนมัติ (ต้องชี้โดเมนมาที่ IP เซิร์ฟเวอร์ก่อน)
+www.__DOMAIN__ {
+	redir https://__DOMAIN__{uri} permanent
+}
+
+__DOMAIN__ {
+	encode zstd gzip
+	request_body {
+		max_size 8MB
+	}
+	reverse_proxy 127.0.0.1:3000
+	log {
+		output file /var/log/caddy/kruthaijaifoo.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}

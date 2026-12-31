@@ -13,7 +13,7 @@ const SHOP = path.join(ROOT, 'shop');
 const OUT = path.join(ROOT, 'site');
 const DIST = path.join(ROOT, 'dist');
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : ''; };
-const domain = (arg('--domain') || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
+const domain = (arg('--domain') || process.env.DOMAIN || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
 if (domain && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) { console.error('โดเมนไม่ถูกต้อง: ' + domain); process.exit(1); }
 const base = domain ? `https://${domain}/` : '';
 
@@ -182,6 +182,6 @@ const zipName = `kruthaijaifoo-site${domain ? '-' + domain : ''}.zip`;
 const zipPath = path.join(DIST, zipName);
 fs.rmSync(zipPath, { force: true });
 let zipped = false;
-try { execFileSync('zip', ['-qr', zipPath, '.'], { cwd: OUT }); zipped = true; } catch { }
+if (!process.argv.includes('--no-zip')) try { execFileSync('zip', ['-qr', zipPath, '.'], { cwd: OUT }); zipped = true; } catch { }
 const count = (d => { let n = 0; const walk = p => fs.readdirSync(p, { withFileTypes: true }).forEach(e => e.isDirectory() ? walk(path.join(p, e.name)) : n++); walk(d); return n; })(OUT);
-console.log(`สร้างเว็บแล้ว: site/ (${count} ไฟล์)${zipped ? `\nไฟล์ zip: dist/${zipName} (${(fs.statSync(zipPath).size / 1024).toFixed(0)} KB)` : '\n(ไม่พบคำสั่ง zip ให้บีบอัดโฟลเดอร์ site เอง)'}${domain ? '\nโดเมน: ' + domain : '\nยังไม่ได้ใส่โดเมน: ได้โดเมนแล้วรัน node tools/build-site.mjs --domain ชื่อโดเมน'}`);
+console.log(`สร้างเว็บแล้ว: site/ (${count} ไฟล์)${zipped ? `\nไฟล์ zip: dist/${zipName} (${(fs.statSync(zipPath).size / 1024).toFixed(0)} KB)` : '\n' + (process.argv.includes('--no-zip') ? '' : '(ไม่พบคำสั่ง zip ให้บีบอัดโฟลเดอร์ site เอง)') + ''}${domain ? '\nโดเมน: ' + domain : '\nยังไม่ได้ใส่โดเมน: ได้โดเมนแล้วรัน node tools/build-site.mjs --domain ชื่อโดเมน'}`);
