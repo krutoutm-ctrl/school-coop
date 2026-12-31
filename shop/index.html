@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ครูไทยใจฟู</title>
+<meta name="claude:search" content="ร้านออนไลน์ครูไทยใจฟู ขายสื่อการสอน ใบงาน สไลด์ ข้อสอบ แผนการสอน และระบบงานโรงเรียน เช่น ระบบสหกรณ์ร้านค้า เช็คชื่อ บันทึกคะแนน ผู้ซื้อค้นหา กรองตามระดับชั้น ใส่ตะกร้า และชำระผ่าน QR พร้อมเพย์ หน้าเว็บโทนเหลืองสดใสกับกระดานดำ มีภาพห้องเรียนวาดประกอบ คล้ายร้านขายสื่อการศึกษาออนไลน์">
+<meta name="description" content="ครูไทยใจฟู ร้านสื่อการสอน ใบงาน ข้อสอบ แผนการสอน และระบบงานโรงเรียน ชำระผ่านพร้อมเพย์ รับไฟล์ทางอีเมลหรือ LINE">
+<meta name="theme-color" content="#ffcc33">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ffcc33'/%3E%3Cpath d='M32 50C18 40 12 33 12 25a10 10 0 0 1 20-3 10 10 0 0 1 20 3c0 8-6 15-20 25z' fill='%23ff4f6d'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Anuphan:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="shop.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#top" aria-label="ครูไทยใจฟู หน้าแรก">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="var(--sun)"/><path d="M24 38C13 30 9 25 9 19a7.5 7.5 0 0 1 15-2.4A7.5 7.5 0 0 1 39 19c0 6-4 11-15 19z" fill="var(--heart)"/><path d="M17 19.5q7-3 14 0" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>
+      <span><b>ครูไทยใจฟู</b><small>สื่อการสอน · ระบบโรงเรียน</small></span>
+    </a>
+    <nav class="menu" aria-label="เมนูหลัก">
+      <a href="#materials">สื่อการสอน</a>
+      <a href="#systems">ระบบโรงเรียน</a>
+      <a href="#services">รับทำเว็บ/ระบบ</a>
+      <a href="#how">วิธีสั่งซื้อ</a>
+      <a href="#faq">คำถาม</a>
+    </nav>
+    <div class="acts">
+      <button class="ghost" id="ordersBtn" type="button">คำสั่งซื้อของฉัน</button>
+      <button class="cartbtn" id="cartBtn" type="button" aria-label="ตะกร้าสินค้า">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h11l2-8H6.3"/><circle cx="9.5" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/></svg>
+        <span>ตะกร้า</span><i id="cartCount">0</i>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero band">
+    <div class="wrap herogrid">
+      <div class="herotxt">
+        <h1>สื่อการสอนและระบบโรงเรียน ที่ทำให้ครูใจฟู</h1>
+        <p>ใบงาน สไลด์ ข้อสอบ แผนการสอน พร้อมใช้ และระบบงานโรงเรียนที่ใช้ได้จริง ชำระผ่านพร้อมเพย์ รับไฟล์ทางอีเมลหรือ LINE</p>
+        <form class="search" id="heroSearch" role="search">
+          <label class="sr" for="q">ค้นหาสื่อหรือระบบ</label>
+          <input id="q" type="search" placeholder="ค้นหา เช่น ใบงาน ป.1, ข้อสอบ, เช็คชื่อ" autocomplete="off">
+          <button type="submit">ค้นหา</button>
+        </form>
+        <div class="quick" id="quick"></div>
+      </div>
+      <div class="art" aria-hidden="true">
+        <svg viewBox="0 0 560 460" role="img">
+          <defs>
+            <linearGradient id="gBoard" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2d7a5f"/><stop offset="1" stop-color="#1c5442"/></linearGradient>
+            <linearGradient id="gScreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef3ff"/></linearGradient>
+            <linearGradient id="gHeart" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a8f"/><stop offset="1" stop-color="#ff3d5e"/></linearGradient>
+          </defs>
+          <!-- wall shadow -->
+          <ellipse cx="290" cy="430" rx="250" ry="18" fill="#000" opacity=".10"/>
+          <!-- chalkboard -->
+          <rect x="40" y="40" width="390" height="250" rx="18" fill="#8a5a2b"/>
+          <rect x="52" y="52" width="366" height="226" rx="10" fill="url(#gBoard)"/>
+          <path d="M52 62q0-10 10-10h120L52 200z" fill="#fff" opacity=".05"/>
+          <g fill="none" stroke="#f4f1e6" stroke-linecap="round" stroke-width="3" opacity=".92">
+            <text x="78" y="112" fill="#f4f1e6" stroke="none" font-family="Mitr, sans-serif" font-size="44">ก ข ค</text>
+            <text x="78" y="172" fill="#ffd966" stroke="none" font-family="Mitr, sans-serif" font-size="30">½ + ¼ = ¾</text>
+            <text x="78" y="232" fill="#bfe6ff" stroke="none" font-family="Mitr, sans-serif" font-size="28">A B C</text>
+            <path d="M300 96l14 14 28-30"/>
+            <path d="M300 156l14 14 28-30"/>
+            <path d="M296 220c20-24 44-24 64 0"/>
+            <circle cx="380" cy="96" r="6"/>
+          </g>
+          <rect x="90" y="278" width="80" height="10" rx="4" fill="#6d4420"/>
+          <rect x="106" y="272" width="26" height="8" rx="3" fill="#f4f1e6"/>
+          <rect x="140" y="273" width="18" height="7" rx="3" fill="#ffd966"/>
+          <!-- desk -->
+          <path d="M20 360h520l-18 22H38z" fill="#c4813f"/>
+          <rect x="20" y="346" width="520" height="16" rx="6" fill="#e09c55"/>
+          <rect x="48" y="380" width="16" height="56" fill="#a96a30"/>
+          <rect x="496" y="380" width="16" height="56" fill="#a96a30"/>
+          <!-- books -->
+          <rect x="52" y="300" width="128" height="22" rx="4" fill="#3a86ff"/>
+          <rect x="52" y="300" width="128" height="6" rx="3" fill="#7fb0ff"/>
+          <rect x="60" y="322" width="120" height="24" rx="4" fill="#ff6b57"/>
+          <rect x="60" y="322" width="120" height="6" rx="3" fill="#ff9d8f"/>
+          <rect x="70" y="278" width="104" height="22" rx="4" fill="#8b5cf6"/>
+          <rect x="70" y="278" width="104" height="6" rx="3" fill="#b79bff"/>
+          <rect x="172" y="281" width="6" height="16" fill="#fff" opacity=".7"/>
+          <!-- worksheet -->
+          <g transform="rotate(-8 245 315)">
+            <rect x="200" y="282" width="96" height="70" rx="5" fill="#fff"/>
+            <rect x="210" y="294" width="40" height="6" rx="3" fill="#ff6b57"/>
+            <rect x="210" y="308" width="74" height="4" rx="2" fill="#d9dbe6"/>
+            <rect x="210" y="318" width="64" height="4" rx="2" fill="#d9dbe6"/>
+            <rect x="210" y="328" width="70" height="4" rx="2" fill="#d9dbe6"/>
+            <circle cx="276" cy="297" r="8" fill="none" stroke="#10b981" stroke-width="3"/>
+          </g>
+          <!-- pencil -->
+          <g transform="rotate(-24 330 336)">
+            <rect x="290" y="330" width="80" height="12" rx="2" fill="#ffcc33"/>
+            <rect x="290" y="330" width="80" height="4" fill="#ffe08a"/>
+            <rect x="280" y="330" width="12" height="12" rx="2" fill="#ff8fa3"/>
+            <path d="M370 330l16 6-16 6z" fill="#f2d0a4"/>
+            <path d="M380 334l6 2-6 2z" fill="#333"/>
+          </g>
+          <!-- laptop -->
+          <path d="M360 226h168a8 8 0 0 1 8 8v104H352V234a8 8 0 0 1 8-8z" fill="#2b2838"/>
+          <rect x="364" y="236" width="160" height="96" rx="4" fill="url(#gScreen)"/>
+          <rect x="372" y="244" width="40" height="80" rx="4" fill="#16a34a"/>
+          <rect x="378" y="254" width="28" height="5" rx="2" fill="#bdf0cf"/>
+          <rect x="378" y="266" width="22" height="5" rx="2" fill="#bdf0cf" opacity=".7"/>
+          <rect x="378" y="278" width="26" height="5" rx="2" fill="#bdf0cf" opacity=".7"/>
+          <rect x="420" y="246" width="96" height="22" rx="4" fill="#fff" stroke="#e3e7f2"/>
+          <rect x="426" y="253" width="34" height="8" rx="3" fill="#16a34a"/>
+          <rect x="420" y="296" width="10" height="26" fill="#3a86ff"/>
+          <rect x="436" y="284" width="10" height="38" fill="#3a86ff"/>
+          <rect x="452" y="300" width="10" height="22" fill="#3a86ff"/>
+          <rect x="468" y="276" width="10" height="46" fill="#ff4f6d"/>
+          <rect x="484" y="290" width="10" height="32" fill="#3a86ff"/>
+          <rect x="500" y="282" width="10" height="40" fill="#3a86ff"/>
+          <path d="M336 338h216l-10 10H346z" fill="#4a465c"/>
+          <rect x="420" y="338" width="48" height="4" rx="2" fill="#2b2838"/>
+          <!-- heart balloon -->
+          <path d="M486 196c-2 30 10 40 6 60" stroke="#fff" stroke-width="2.5" fill="none" opacity=".9"/>
+          <g>
+            <path d="M486 196C446 168 430 146 430 124a28 28 0 0 1 56-8 28 28 0 0 1 56 8c0 22-16 44-56 72z" fill="url(#gHeart)"/>
+            <path d="M448 112a14 14 0 0 1 18-12" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity=".55"/>
+            <path d="M480 198l6 8 6-8z" fill="#ff3d5e"/>
+            <text x="486" y="140" text-anchor="middle" font-family="Mitr, sans-serif" font-size="22" fill="#fff">ใจฟู</text>
+          </g>
+          <!-- apple -->
+          <circle cx="330" cy="336" r="0"/>
+          <path d="M160 346c-14 0-22-10-22-22 0-10 8-16 16-14 4 1 6 2 8 2s4-1 8-2c8-2 16 4 16 14 0 12-8 22-22 22z" fill="#e8344a" transform="translate(30 -14)"/>
+          <path d="M200 312c2-6 6-9 12-10-1 6-5 9-12 10z" fill="#3aa675"/>
+          <!-- stars -->
+          <g fill="#fff"><path d="M458 52l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"/><path d="M528 92l3 6 6 3-6 3-3 6-3-6-6-3 6-3z" opacity=".8"/></g>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="perks">
+    <div class="wrap perkrow">
+      <div><b>ไฟล์แก้ไขได้</b><span>Word, PowerPoint, Canva ใส่ชื่อโรงเรียนเองได้</span></div>
+      <div><b>จ่ายง่ายด้วยพร้อมเพย์</b><span>สแกน QR ยอดตรง แนบสลิปทาง LINE</span></div>
+      <div><b>รับไฟล์ภายในวัน</b><span>ส่งลิงก์ดาวน์โหลดทางอีเมลหรือ LINE</span></div>
+      <div><b>ระบบไม่มีรายเดือน</b><span>จ่ายครั้งเดียว ใช้ได้ทั้งโรงเรียน</span></div>
+    </div>
+  </section>
+
+  <section class="band" id="materials">
+    <div class="wrap">
+      <div class="sechead">
+        <div>
+          <h2>สื่อการสอน</h2>
+          <p>เลือกตามระดับชั้นหรือวิชา ทุกชิ้นดูตัวอย่างหน้าก่อนซื้อได้</p>
+        </div>
+        <div class="tools">
+          <label class="sr" for="subj">วิชา</label>
+          <select id="subj"><option value="">ทุกวิชา</option></select>
+          <label class="sr" for="sort">เรียงลำดับ</label>
+          <select id="sort">
+            <option value="pop">แนะนำ</option>
+            <option value="low">ราคาต่ำไปสูง</option>
+            <option value="high">ราคาสูงไปต่ำ</option>
+            <option value="new">ใหม่ล่าสุด</option>
+          </select>
+        </div>
+      </div>
+      <div class="chips" id="levels" role="group" aria-label="ระดับชั้น"></div>
+      <div class="grid" id="matGrid"></div>
+      <p class="empty" id="matEmpty" hidden>ไม่พบสื่อที่ตรงกับการค้นหา ลองคำอื่นหรือล้างตัวกรอง <button type="button" class="link" id="clearF">ล้างตัวกรอง</button></p>
+      <p class="note" id="sampleNote">รายการและราคาในหน้านี้เป็นตัวอย่าง</p>
+    </div>
+  </section>
+
+  <section class="band board" id="systems">
+    <div class="wrap">
+      <div class="sechead">
+        <div>
+          <h2>ระบบงานโรงเรียน</h2>
+          <p>จ่ายครั้งเดียว ใช้ได้ทั้งโรงเรียน เลือกติดตั้งเองหรือให้เราติดตั้งให้</p>
+        </div>
+      </div>
+      <div class="sysgrid" id="sysGrid"></div>
+    </div>
+  </section>
+
+  <section class="band" id="services">
+    <div class="wrap">
+      <div class="sechead">
+        <div>
+          <h2>รับทำเว็บไซต์และระบบ</h2>
+          <p>เว็บแฟ้มผลงานครู เว็บโรงเรียน หรือระบบเฉพาะที่โรงเรียนต้องการ</p>
+        </div>
+      </div>
+      <div class="svcgrid" id="svcGrid"></div>
+    </div>
+  </section>
+
+  <section class="band soft" id="how">
+    <div class="wrap">
+      <h2>สั่งซื้อใน 4 ขั้นตอน</h2>
+      <ol class="steps">
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h11l2-8H6.3"/><circle cx="9.5" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/></svg><b>เลือกใส่ตะกร้า</b><span>เลือกสื่อหรือแพ็กเกจระบบ ใส่คูปองส่วนลดได้</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><b>กรอกข้อมูลผู้ซื้อ</b><span>ชื่อ อีเมล หรือ LINE สำหรับรับไฟล์</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg><b>สแกนจ่ายพร้อมเพย์</b><span>QR มียอดเงินตรงกับคำสั่งซื้อ</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><b>ส่งสลิป รับไฟล์</b><span>ส่งสลิปพร้อมเลขคำสั่งซื้อทาง LINE รับลิงก์ดาวน์โหลด</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band" id="faq">
+    <div class="wrap faqgrid">
+      <h2>คำถามที่พบบ่อย</h2>
+      <div class="faqs">
+        <details><summary>ซื้อแล้วได้รับไฟล์อย่างไร</summary><p>เมื่อร้านตรวจสลิปแล้ว จะส่งลิงก์ดาวน์โหลดไปที่อีเมลหรือ LINE ที่กรอกไว้ ปกติภายในวันเดียวกัน</p></details>
+        <details><summary>ไฟล์ใช้กับห้องเรียนอื่นหรือแจกครูท่านอื่นได้ไหม</summary><p>สื่อการสอน 1 ชุดใช้ได้กับผู้ซื้อ 1 ท่าน ใช้สอนได้ทุกห้องที่ท่านสอน ส่วนรายการที่ระบุว่าฟรีแจกจ่ายในโรงเรียนได้</p></details>
+        <details><summary>ระบบโรงเรียนต้องเสียค่ารายเดือนไหม</summary><p>ไม่มีค่ารายเดือน จ่ายครั้งเดียวต่อ 1 โรงเรียน ระบบที่เป็นเว็บแอปเก็บข้อมูลในเครื่องของโรงเรียน ส่วนระบบบน Google Sheets ใช้บัญชี Google ของโรงเรียนเอง</p></details>
+        <details><summary>ขอใบเสร็จหรือใบกำกับในนามโรงเรียนได้ไหม</summary><p>ได้ กรอกชื่อโรงเรียนและแจ้งในช่องหมายเหตุตอนสั่งซื้อ ร้านจะส่งใบเสร็จให้พร้อมไฟล์</p></details>
+        <details><summary>ทดลองใช้ระบบก่อนซื้อได้ไหม</summary><p>ระบบสหกรณ์ CoopOne ทดลองได้ทันทีจากปุ่มทดลองใช้ ระบบอื่นติดต่อขอดูตัวอย่างทาง LINE ได้</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot band">
+  <div class="wrap footgrid">
+    <div>
+      <b class="fname">ครูไทยใจฟู</b>
+      <p id="footTag"></p>
+    </div>
+    <div>
+      <b>ติดต่อร้าน</b>
+      <ul id="contact"></ul>
+    </div>
+    <div>
+      <b>หมวดสินค้า</b>
+      <ul><li><a href="#materials">สื่อการสอน</a></li><li><a href="#systems">ระบบโรงเรียน</a></li><li><a href="#services">รับทำเว็บและระบบ</a></li></ul>
+    </div>
+  </div>
+  <p class="wrap copy" id="copy"></p>
+</footer>
+
+<!-- รายละเอียดสินค้า -->
+<dialog id="pd" class="modal" aria-labelledby="pdName">
+  <div class="mhead"><span></span><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
+  <div id="pdBody"></div>
+</dialog>
+
+<!-- ตะกร้า -->
+<dialog id="cart" class="drawer" aria-labelledby="cartTitle">
+  <div class="mhead"><h3 id="cartTitle">ตะกร้าสินค้า</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
+  <div id="cartBody"></div>
+</dialog>
+
+<!-- ชำระเงิน -->
+<dialog id="co" class="modal" aria-labelledby="coTitle">
+  <div class="mhead"><h3 id="coTitle">ข้อมูลผู้ซื้อ</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
+  <form id="coForm" class="form">
+    <div class="two">
+      <label>ชื่อ–นามสกุล<input id="bName" name="name" required autocomplete="name"></label>
+      <label>โรงเรียน<input id="bSchool" name="school" autocomplete="organization"></label>
+    </div>
+    <div class="two">
+      <label>อีเมลรับไฟล์<input id="bEmail" name="email" type="email" autocomplete="email"></label>
+      <label>LINE ID<input id="bLine" name="line"></label>
+    </div>
+    <label>เบอร์โทร<input id="bPhone" name="phone" type="tel" autocomplete="tel" inputmode="tel"></label>
+    <label>หมายเหตุ<textarea id="bNote" name="note" rows="2" placeholder="เช่น ขอใบเสร็จในนามโรงเรียน"></textarea></label>
+    <p class="hint" id="coHint">กรอกอีเมลหรือ LINE อย่างน้อยหนึ่งช่อง เพื่อรับไฟล์</p>
+    <div class="cosum" id="coSum"></div>
+    <button class="primary" type="submit">ยืนยันคำสั่งซื้อ</button>
+  </form>
+</dialog>
+
+<!-- ผลคำสั่งซื้อ / QR -->
+<dialog id="done" class="modal" aria-labelledby="doneTitle">
+  <div class="mhead"><h3 id="doneTitle">คำสั่งซื้อของคุณ</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
+  <div id="doneBody"></div>
+</dialog>
+
+<!-- คำสั่งซื้อของฉัน -->
+<dialog id="orders" class="modal" aria-labelledby="ordTitle">
+  <div class="mhead"><h3 id="ordTitle">คำสั่งซื้อของฉัน</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
+  <div id="ordBody"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="../lib/qrcode.min.js"></script>
+<script src="data.js"></script>
+<script src="shop.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#coForm input,#coForm textarea').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
