@@ -101,9 +101,15 @@ function ask(msg, okText = 'ยืนยัน', danger = false) {
   });
 }
 function download(name, text, type = 'application/json') {
+  saveBlob(name, new Blob([text], { type }));
+}
+// แอป Android (android/) ใส่ window.CoopNative ให้: บันทึก/แชร์ไฟล์ พิมพ์ และบลูทูธทำผ่านตัวแอป
+const NATIVE = window.CoopNative || null;
+const blobB64 = async blob => b64enc(new Uint8Array(await blob.arrayBuffer()));
+async function saveBlob(name, blob) {
+  if (NATIVE) return NATIVE.saveFile(name, blob.type || 'application/octet-stream', await blobB64(blob));
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type }));
-  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 // ---------- ข้อมูลสรุปสมาชิก ----------
@@ -139,6 +145,8 @@ const ICONS = {
   pie: '<path d="M21.2 15.9A10 10 0 1 1 8 2.8"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
   card: '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16a3 3 0 0 1 6 0"/><path d="M14 10h5M14 14h3"/>',
   print: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+  bt: '<path d="m7 7 10 10-5 5V2l5 5L7 17"/>',
+  more: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><path d="M14 7h3v3M14 14h3v3h-3zM7 14h4v3"/>',
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
   check: '<path d="M20 6 9 17l-5-5"/>'
@@ -151,15 +159,24 @@ const NAV = [
   ['dash', 'แดชบอร์ด', true], ['pos', 'ขายสินค้า (POS)', false], ['exp', 'รายจ่าย / ซื้อสินค้า', true],
   ['members', 'สมาชิกและหุ้น', true], ['dividend', 'ปันผล / เฉลี่ยคืน', true], ['reports', 'รายงาน', true], ['settings', 'ตั้งค่า', true]
 ];
-const MOBILE = [['dash', 'หน้าหลัก'], ['pos', 'ขาย'], ['members', 'สมาชิก'], ['dividend', 'ปันผล'], ['reports', 'รายงาน']];
+const MOBILE = [['dash', 'หน้าหลัก'], ['pos', 'ขาย'], ['exp', 'รายจ่าย'], ['members', 'สมาชิก'], ['more', 'เพิ่มเติม']];
 
+const MORE = ['dividend', 'reports', 'settings'];
+function moreMenu() {
+  modal(`<h3>เพิ่มเติม</h3><div class="grid">${NAV.filter(n => MORE.includes(n[0])).map(n => `<button class="btn block" data-go="${n[0]}">${ic(n[0])} ${n[1]}</button>`).join('')}
+    <button class="btn block" data-out>${ic('logout')} ออกจากระบบ</button><button class="btn" data-x>ปิด</button></div>`, (m, close) => {
+    $('[data-x]', m).onclick = close;
+    $('[data-out]', m).onclick = () => { close(); logout(); };
+    m.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { close(); go(b.dataset.go); });
+  });
+}
 function route() { return (location.hash.replace('#/', '') || (isTeacher() ? 'dash' : 'pos')).split('?')[0]; }
 function go(r) { location.hash = '#/' + r; }
 
 function shell(title, sub, body) {
   const r = route();
   const nav = NAV.filter(n => isTeacher() || !n[2]).map(n => `<a class="nav ${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${ic(n[0])}<span>${n[1]}</span></a>`).join('');
-  const tabs = (isTeacher() ? MOBILE : [['pos', 'ขาย']]).map(n => `<a class="${r === n[0] ? 'on' : ''}" href="#/${n[0]}">${ic(n[0])}<span>${n[1]}</span></a>`).join('');
+  const tabs = (isTeacher() ? MOBILE : [['pos', 'ขาย']]).map(n => `<a class="${r === n[0] || (n[0] === 'more' && MORE.includes(r)) ? 'on' : ''}" ${n[0] === 'more' ? 'id="more" href="#"' : `href="#/${n[0]}"`}>${ic(n[0])}<span>${n[1]}</span></a>`).join('');
   const role = isTeacher() ? 'ครูที่ปรึกษา' : 'แคชเชียร์';
   const dark = document.documentElement.dataset.theme === 'dark';
   return `<div class="app">
@@ -186,10 +203,11 @@ function render() {
 // ปุ่มบนแถบหัว/เมนู ผูกครั้งเดียวแบบ delegation (หน้าที่วาดใหม่เองก็ยังกดได้)
 const logout = () => { me = null; sessionStorage.removeItem('me'); go(''); render(); };
 document.addEventListener('click', async e => {
-  const t = e.target.closest('#logout, #who, #theme');
+  const t = e.target.closest('#logout, #who, #theme, #more');
   if (!t) return;
   e.preventDefault();
-  if (t.id === 'logout') logout();
+  if (t.id === 'more') moreMenu();
+  else if (t.id === 'logout') logout();
   else if (t.id === 'who') { if (await ask('ออกจากระบบ?', 'ออกจากระบบ')) logout(); }
   else { localStorage.setItem('coop-theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); applyTheme(); render(); }
 });
@@ -746,7 +764,8 @@ function printDoc(html) {
   p.innerHTML = html; document.body.classList.add('printing');
   const done = () => { document.body.classList.remove('printing'); p.innerHTML = ''; window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
-  setTimeout(() => window.print(), 50);
+  if (NATIVE) { window.coopPrintDone = done; setTimeout(() => NATIVE.print(document.title), 300); }
+  else setTimeout(() => window.print(), 50);
 }
 const paperHead = (title, sub) => `<div class="ph"><div class="muted">สหกรณ์ร้านค้า${esc(S.school)}${S.org.affiliation ? ' · ' + esc(S.org.affiliation) : ''}${S.org.province ? ' · จังหวัด' + esc(S.org.province) : ''}</div><h2>${title}</h2><div class="muted">${sub}</div></div>`;
 const signs = (list = [['ผู้จัดทำ (ครูที่ปรึกษาสหกรณ์)', 'coopTeacher'], ['ผู้ตรวจสอบ', 'auditor'], ['ผู้อำนวยการโรงเรียน', 'director']]) => `<div class="signs">${list.map(s => `<div>ลงชื่อ ..............................<br>(${s[1] && S.org[s[1]] ? esc(S.org[s[1]]) : '..............................'})<br><b>${s[0]}</b></div>`).join('')}</div>`;
@@ -974,7 +993,7 @@ async function importMembers(file) {
 }
 
 // ---------- ประวัติข้อมูลอัตโนมัติ ----------
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const HIST_MAX = 80, HIST_EVERY = 10 * 60e3;
 let dirty = false, lastSnap = 0;
 function markDirty() { dirty = true; }
@@ -1055,8 +1074,7 @@ function makeXlsx(sheetName, rows) {
   return zipStore(files);
 }
 function downloadXlsx(name, sheetName, rows) {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(makeXlsx(sheetName, rows)); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  saveBlob(name, makeXlsx(sheetName, rows));
 }
 async function unzipEntries(buf) { // อ่าน zip (รองรับ store และ deflate)
   const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
@@ -1260,7 +1278,7 @@ function beep() {
 }
 // สแกน QR ทั่วไป: onText คืน true = เสร็จ (ปิดกล้อง), คืนข้อความ = แสดงใต้ภาพ, อื่นๆ = สแกนต่อ
 function scanCamera({ title, hint, onText, extra = '' }) {
-  let stream = null, stopped = false, detector = null, timer = null;
+  let stream = null, stopped = false, detector = null, detFail = 0, timer = null;
   const md = modal(`<h3>${ic('scan')} ${title}</h3>
     <div class="scan"><video id="sv" playsinline muted></video><div class="scan-box"></div></div>
     <p class="muted" id="sm" style="text-align:center;margin:10px 0 0">กำลังเปิดกล้อง...</p>${extra}
@@ -1290,7 +1308,10 @@ function scanCamera({ title, hint, onText, extra = '' }) {
           const r = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
           if (r && r.data && found(r.data)) return;
         }
-      } catch { }
+      } catch {
+        // บางเครื่องมี BarcodeDetector แต่ใช้จริงไม่ได้ ให้เปลี่ยนไปใช้ jsQR
+        if (detector && ++detFail >= 3) { detector = null; await loadJsQR().catch(() => msg('<span class="red">โหลดตัวอ่าน QR ไม่ได้</span>')); }
+      }
     }
     timer = setTimeout(tick, 120);
   };
@@ -1489,6 +1510,7 @@ function scanParts(kind, title, onDone) {
 }
 // แชร์ไฟล์ผ่านเมนูของมือถือ (บลูทูธ, Quick Share, LINE ฯลฯ) ถ้าไม่ได้ให้ดาวน์โหลดแทน
 async function shareFile(name, text, type) {
+  if (NATIVE) { NATIVE.shareFile(name, type, await blobB64(new Blob([text], { type }))); return 'shared'; }
   const file = new File([text], name, { type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: name }); return 'shared'; }
@@ -1498,7 +1520,7 @@ async function shareFile(name, text, type) {
 }
 const csvLine = r => r.map(v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',');
 const stamp = () => { const d = new Date(); return isoOf(d).replace(/-/g, '') + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0'); };
-function pagesURL() { return location.protocol.startsWith('http') ? location.origin + location.pathname : 'https://krutoutm-ctrl.github.io/school-coop/'; }
+function pagesURL() { return !NATIVE && location.protocol.startsWith('http') ? location.origin + location.pathname : 'https://krutoutm-ctrl.github.io/school-coop/'; }
 
 // ---------- โหมดเครื่องเก็บเงินมือถือ (เครื่องลูก) ----------
 // ใช้ store เดิม: kv 'collector' = ตั้งค่า + รายชื่อสมาชิก, sales = รายการที่รับเงิน (ไม่ต้องเปลี่ยนรุ่นฐานข้อมูล)
@@ -1532,7 +1554,7 @@ function renderCollector(root) {
   const mm = col.mid ? colMember(col.mid) : null, amount = colAmount();
   const dark = document.documentElement.dataset.theme === 'dark';
   root.innerHTML = `<div class="colm">
-    <div class="colh"><div class="logo">สค</div><div class="grow"><b>CoopOne เครื่องเก็บเงิน</b><small>${esc(C.devName)} · ผู้รับเงิน ${esc(C.by)}${C.school ? ' · ' + esc(C.school) : ''}</small></div>
+    <div class="colh"><div class="logo">${LOGO}</div><div class="grow"><b>CoopOne เครื่องเก็บเงิน</b><small>${esc(C.devName)} · ผู้รับเงิน ${esc(C.by)}${C.school ? ' · ' + esc(C.school) : ''}</small></div>
       <button class="iconbtn" id="theme" title="${dark ? 'โหมดสว่าง' : 'โหมดมืด'}">${ic(dark ? 'sun' : 'moon')}</button><button class="iconbtn" id="cset" title="ตั้งค่าเครื่องนี้">${ic('settings')}</button></div>
     <div class="colsum"><div><small>รับเงินวันนี้</small><b>${baht(sum(today), 2)}</b><small>${today.length} รายการ</small></div><div><small>รอส่งเข้าเครื่องแม่</small><b>${pend.length} รายการ</b><small>${baht(sum(pend), 2)}</small></div></div>
     ${C.members && C.members.length ? '' : `<div class="alert" style="margin:0 0 12px"><span class="tag a">ยังไม่มีรายชื่อ</span><span>มือถือจะแสดงแค่เลขสมาชิก <a href="#" id="cmem">นำรายชื่อจากเครื่องแม่</a></span></div>`}
@@ -1608,11 +1630,14 @@ function collectorCSV(list) {
   const rows = [COL_HEAD].concat([...list].sort((a, b) => a.ts - b.ts).map(r => { const m = colMember(r.memberId); return [r.id, isoOf(r.ts), thTime(r.ts), r.memberId, m ? m[1] : '', r.kind === 'h' ? 'ซื้อหุ้น' : 'ซื้อสินค้า', r.kind === 'h' ? r.qty : '', r.amount, r.note || '', r.by, r.devName, r.ts]; }));
   return '﻿' + rows.map(csvLine).join('\r\n') + '\r\n';
 }
+const collectPack = list => ({ t: 'coop-collect', v: 1, dev: C.dev, devName: C.devName, recs: list.map(r => [r.id, r.ts, r.memberId, r.kind, r.amount, r.qty || 0, r.note || '', r.by]) });
 function collectorSend(list) {
   const total = list.reduce((a, r) => a + r.amount, 0), name = `CoopOne-mobile-${C.dev}-${stamp()}.csv`;
   modal(`<h3>ส่งเข้าเครื่องแม่</h3><p class="muted">${list.length} รายการ · ${baht(total, 2)} · ส่งซ้ำได้ เครื่องแม่จะข้ามรายการที่เคยนำเข้าแล้ว</p>
     <div class="grid">
-      <button class="btn pri block" id="sf">${ic('exp')} ส่งไฟล์ทางบลูทูธ / แอปอื่น</button>
+      ${NATIVE ? `<button class="btn pri block" id="sb">${ic('bt')} เชื่อมบลูทูธกับเครื่องแม่</button>
+      <p class="muted" style="font-size:13px;margin:-4px 0 0">ส่งตรงเข้า CoopOne บนคอมพิวเตอร์ ไม่ต้องจับคู่เครื่องและไม่ต้องใช้ไฟล์ ส่งเสร็จแล้วย้ายไป "ส่งแล้ว" ให้เอง</p>` : ''}
+      <button class="btn ${NATIVE ? '' : 'pri'} block" id="sf">${ic('exp')} ส่งไฟล์ทางบลูทูธ / แอปอื่น</button>
       <p class="muted" style="font-size:13px;margin:-4px 0 0">เลือก "บลูทูธ" แล้วเลือกคอมพิวเตอร์เครื่องแม่ (ที่เครื่องแม่ต้องกด "รับไฟล์ทางบลูทูธ" ไว้ก่อน) หรือส่งทาง Quick Share, LINE, อีเมลก็ได้</p>
       <button class="btn block" id="sq">${ic('scan')} แสดง QR ให้เครื่องแม่สแกน</button>
       <p class="muted" style="font-size:13px;margin:-4px 0 0">ใช้เมื่อส่งไฟล์ไม่ได้ (เช่น iPhone) เครื่องแม่ต้องมีกล้อง</p>
@@ -1620,9 +1645,10 @@ function collectorSend(list) {
     <div class="alert" style="margin-top:14px"><span>เมื่อเครื่องแม่นำเข้าสำเร็จแล้ว กดปุ่มด้านล่างเพื่อย้ายรายการไปที่ "ส่งแล้ว"</span></div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>ปิด</button><button class="btn out" id="done">${ic('check')} เครื่องแม่รับครบแล้ว</button></div>`, (m, close) => {
     $('[data-x]', m).onclick = close;
+    if (NATIVE) $('#sb', m).onclick = () => { close(); bleHost(list); };
     $('#sf', m).onclick = async () => { const r = await shareFile(name, collectorCSV(list), 'text/csv'); if (r === 'download') toast('บันทึกไฟล์ลงเครื่องแล้ว ส่งไฟล์ ' + name + ' จากแอปไฟล์'); };
     $('#sq', m).onclick = async () => {
-      const parts = await qrParts('S', { t: 'coop-collect', v: 1, dev: C.dev, devName: C.devName, recs: list.map(r => [r.id, r.ts, r.memberId, r.kind, r.amount, r.qty || 0, r.note || '', r.by]) });
+      const parts = await qrParts('S', collectPack(list));
       showQRParts('ให้เครื่องแม่สแกน', parts, `ที่เครื่องแม่: ตั้งค่า > เครื่องเก็บเงินมือถือ > สแกน QR จากมือถือ · ${parts.length} ภาพ เปลี่ยนเองอัตโนมัติ เปิดความสว่างหน้าจอให้สูง`);
     };
     $('#done', m).onclick = async () => {
@@ -1643,12 +1669,14 @@ function collectorMembersDialog(first) {
     <p class="muted" style="font-size:14px">${first ? 'ขั้นตอนนี้ข้ามได้ แต่ถ้ามีรายชื่อ มือถือจะแสดงชื่อและตรวจเลขสมาชิกให้ทันที. ' : ''}มีรายชื่อในเครื่อง ${(C.members || []).length.toLocaleString()} คน${C.membersAt ? ' (อัปเดต ' + new Date(C.membersAt).toLocaleString('th-TH') + ')' : ''}</p>
     <div class="grid"><button class="btn pri block" id="mq">${ic('scan')} สแกน QR รายชื่อจากจอเครื่องแม่</button>
       <p class="muted" style="font-size:13px;margin:-4px 0 0">ที่เครื่องแม่: ตั้งค่า > เครื่องเก็บเงินมือถือ > ส่งรายชื่อสมาชิกให้มือถือ</p>
+      ${NATIVE ? `<button class="btn block" id="mb">${ic('bt')} รับทางบลูทูธจากเครื่องแม่</button>` : ''}
       <button class="btn block" id="mf">เลือกไฟล์รายชื่อ (Excel/CSV)</button>
       <p class="muted" style="font-size:13px;margin:-4px 0 0">ไฟล์ที่เครื่องแม่ส่งมาทางบลูทูธ หรือไฟล์ "ส่งออกสมาชิกและหุ้น" ก็ได้</p></div>
     <input type="file" id="mfi" accept=".xlsx,.csv,text/csv" hidden>
     <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x>${first ? 'ข้ามไปก่อน' : 'ปิด'}</button></div>`, (m, close) => {
     $('[data-x]', m).onclick = close;
     $('#mq', m).onclick = () => { close(); scanParts('M', 'สแกนรายชื่อจากเครื่องแม่', obj => obj && obj.t === 'coop-members' ? collectorSetMembers(obj) : toast('ข้อมูลไม่ถูกต้อง')); };
+    if (NATIVE) $('#mb', m).onclick = () => { close(); bleHost(colPending()); };
     $('#mf', m).onclick = () => $('#mfi', m).click();
     $('#mfi', m).onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -1691,15 +1719,17 @@ function collectorSettings() {
 function mobileCard() {
   return `<div class="card"><h3>${ic('scan')} เครื่องเก็บเงินมือถือ</h3>
     <p class="muted" style="font-size:13px">ให้นักเรียนหรือครูใช้มือถือสแกนบัตรสมาชิกและรับเงินนอกร้าน (เช่น ขายหน้าห้อง หรือรับซื้อหุ้น) แล้วส่งรายการเข้าเครื่องนี้ทางบลูทูธหรือ QR</p>
-    <div class="row"><button class="btn pri" id="mb_file">รับไฟล์จากมือถือ</button><button class="btn" id="mb_qr">สแกน QR จากมือถือ</button></div>
+    ${navigator.bluetooth ? `<button class="btn pri block" id="mb_ble" style="margin-bottom:8px">${ic('bt')} เชื่อมบลูทูธกับแอปมือถือ</button>` : ''}
+    <div class="row"><button class="btn ${navigator.bluetooth ? '' : 'pri'}" id="mb_file">รับไฟล์จากมือถือ</button><button class="btn" id="mb_qr">สแกน QR จากมือถือ</button></div>
     <div class="row" style="margin-top:8px"><button class="btn" id="mb_mem">ส่งรายชื่อสมาชิกให้มือถือ</button><button class="btn" id="mb_url">ตั้งค่ามือถือเครื่องใหม่</button><a href="#" id="mb_help" style="font-size:13px">วิธีรับไฟล์ทางบลูทูธ</a></div>
     <input type="file" id="mb_fi" accept=".csv,text/csv,.txt" hidden></div>`;
 }
 function bindMobileCard() {
   if (!$('#mb_file')) return;
+  if ($('#mb_ble')) $('#mb_ble').onclick = bleConnect;
   $('#mb_file').onclick = () => $('#mb_fi').click();
   $('#mb_fi').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) importCollectFile(f); };
-  $('#mb_qr').onclick = () => scanParts('S', 'สแกน QR จากมือถือ', obj => obj && obj.t === 'coop-collect' ? importCollect(obj.recs.map(r => ({ id: r[0], ts: r[1], memberId: r[2], kind: r[3], amount: r[4], qty: r[5], note: r[6], by: r[7], devName: obj.devName }))) : toast('ข้อมูลไม่ถูกต้อง'));
+  $('#mb_qr').onclick = () => scanParts('S', 'สแกน QR จากมือถือ', obj => obj && obj.t === 'coop-collect' ? importCollect(collectRecs(obj)) : toast('ข้อมูลไม่ถูกต้อง'));
   $('#mb_mem').onclick = memberPackDialog;
   $('#mb_url').onclick = () => showQRParts('ตั้งค่ามือถือเครื่องใหม่', [pagesURL()], '1) สแกน QR นี้ด้วยกล้องมือถือเพื่อเปิด CoopOne 2) กด "เพิ่มไปยังหน้าจอหลัก" 3) ในหน้าแรกเลือก "ใช้มือถือเครื่องนี้เก็บเงิน" 4) ส่งรายชื่อสมาชิกให้มือถือ');
   $('#mb_help').onclick = e => { e.preventDefault(); btHelp(); };
@@ -1716,14 +1746,17 @@ function btHelp() {
     <p class="muted" style="font-size:13px">iPhone ส่งไฟล์บลูทูธให้ Windows ไม่ได้ ให้ใช้ QR หรือส่งไฟล์ทาง LINE/อีเมลแทน · ส่งไฟล์เดิมซ้ำได้ ระบบไม่นับซ้ำ</p>
     <div class="row" style="justify-content:flex-end"><button class="btn pri" data-x>เข้าใจแล้ว</button></div>`, (m, close) => { $('[data-x]', m).onclick = close; });
 }
+const collectRecs = obj => obj.recs.map(r => ({ id: r[0], ts: r[1], memberId: r[2], kind: r[3], amount: r[4], qty: r[5], note: r[6], by: r[7], devName: obj.devName }));
+const activeMembers = () => D.members.filter(m => m.status === 'active').sort((a, b) => a.id.localeCompare(b.id));
+const membersPack = () => ({ t: 'coop-members', school: S.school, shareValue: S.shareValue, members: activeMembers().map(x => [x.id, x.name, x.cls || '']) });
 function memberPackDialog() {
-  const list = D.members.filter(m => m.status === 'active').sort((a, b) => a.id.localeCompare(b.id));
+  const list = activeMembers();
   modal(`<h3>ส่งรายชื่อสมาชิกให้มือถือ</h3><p class="muted">สมาชิกสถานะปกติ ${list.length.toLocaleString()} คน มือถือจะแสดงชื่อเมื่อสแกนบัตร (ไม่ส่งข้อมูลหุ้นหรือยอดเงิน)</p>
     <div class="grid"><button class="btn pri block" id="pq">${ic('scan')} แสดง QR ให้มือถือสแกน</button><button class="btn block" id="pf">ดาวน์โหลดไฟล์ แล้วส่งทางบลูทูธ</button>
     <p class="muted" style="font-size:13px;margin:-4px 0 0">ส่งไฟล์: คลิกขวาที่ไฟล์ &gt; ส่งไปยัง (Send to) &gt; อุปกรณ์บลูทูธ แล้วที่มือถือเลือก "ตั้งค่า > รายชื่อสมาชิก > เลือกไฟล์รายชื่อ"</p></div>
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-x>ปิด</button></div>`, (m, close) => {
     $('[data-x]', m).onclick = close;
-    $('#pq', m).onclick = async () => { const parts = await qrParts('M', { t: 'coop-members', school: S.school, shareValue: S.shareValue, members: list.map(x => [x.id, x.name, x.cls || '']) }); showQRParts('ให้มือถือสแกนรายชื่อ', parts, `${parts.length} ภาพ เปลี่ยนเองอัตโนมัติ ที่มือถือกด ตั้งค่า > รายชื่อสมาชิก > สแกน QR`); };
+    $('#pq', m).onclick = async () => { const parts = await qrParts('M', membersPack()); showQRParts('ให้มือถือสแกนรายชื่อ', parts, `${parts.length} ภาพ เปลี่ยนเองอัตโนมัติ ที่มือถือกด ตั้งค่า > รายชื่อสมาชิก > สแกน QR`); };
     $('#pf', m).onclick = () => download(`CoopOne-members-${todayISO()}.csv`, '﻿' + [['เลขสมาชิก', 'ชื่อ-สกุล', 'ชั้น']].concat(list.map(x => [x.id, x.name, x.cls || ''])).map(csvLine).join('\r\n'), 'text/csv');
   });
 }
@@ -1734,12 +1767,14 @@ async function importCollectFile(file) {
   if (ix('รหัสรายการ') < 0 || ix('เวลาบันทึก') < 0) return toast('ไม่ใช่ไฟล์จากเครื่องเก็บเงินมือถือ (CoopOne-mobile-....csv)');
   importCollect(rows.map(r => ({ id: r[ix('รหัสรายการ')], ts: Number(r[ix('เวลาบันทึก')]), memberId: r[ix('เลขสมาชิก')], kind: r[ix('รายการ')] === 'ซื้อหุ้น' ? 'h' : 's', amount: numCell(r[ix('ยอดเงิน')]), qty: parseInt(r[ix('จำนวนหุ้น')], 10) || 0, note: r[ix('หมายเหตุ')] || '', by: r[ix('ผู้รับเงิน')] || '', devName: r[ix('เครื่อง')] || 'มือถือ' })));
 }
-function importCollect(recs) {
+// after(ids): รหัสรายการที่เครื่องแม่มีแล้ว (นำเข้าใหม่หรือเคยนำเข้า) หรือ null ถ้ายกเลิก
+function importCollect(recs, after) {
+  const known = [];
   const have = new Set(D.sales.map(s => s.id).concat(D.shares.map(s => s.id)));
   const sales = [], shares = [], bad = []; let dup = 0;
   recs.forEach((r, i) => {
     if (!r.id || !/^m/.test(r.id)) return bad.push([i + 1, 'รหัสรายการไม่ถูกต้อง']);
-    if (have.has(r.id)) { dup++; return; }
+    if (have.has(r.id)) { dup++; known.push(r.id); return; }
     have.add(r.id);
     const m = memberById(String(r.memberId || '').trim()) || D.members.find(x => x.id.toLowerCase() === String(r.memberId || '').trim().toLowerCase());
     if (!m) return bad.push([i + 1, `ไม่พบเลขสมาชิก ${r.memberId} (${baht(r.amount, 2)}) เพิ่มสมาชิกก่อนแล้วนำเข้าไฟล์เดิมซ้ำได้`]);
@@ -1765,16 +1800,151 @@ function importCollect(recs) {
     ${bad.length ? `<div class="muted" style="font-size:13px;max-height:140px;overflow:auto">${bad.slice(0, 30).map(b => `รายการ ${b[0]}: ${esc(b[1])}`).join('<br>')}</div>` : ''}
     <p class="muted" style="font-size:13px">ยอดจากมือถือไม่นับรวมในเงินลิ้นชักตอนปิดยอด ให้รับเงินสดจากผู้เก็บเงินแยกต่างหาก</p>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>ยกเลิก</button><button class="btn pri" data-ok ${sales.length + shares.length ? '' : 'disabled'}>นำเข้า ${(sales.length + shares.length).toLocaleString()} รายการ</button></div>`, (m, close) => {
-    $('[data-x]', m).onclick = close;
+    const cancel = () => after && after(sales.length + shares.length ? null : known);
+    $('[data-x]', m).onclick = () => { close(); cancel(); };
+    m.addEventListener('click', e => { if (e.target === m) cancel(); });
     $('[data-ok]', m).onclick = async () => {
       close();
       for (const s of sales) await dbPut('sales', s);
       for (const s of shares) await dbPut('shares', s);
       D.sales.push(...sales); D.shares.push(...shares); markDirty();
       toast(`นำเข้าจากมือถือแล้ว ${sales.length + shares.length} รายการ ${baht(sum(sales) + sum(shares), 2)}`); render();
+      after && after(known.concat(sales.map(x => x.id), shares.map(x => x.id)));
     };
   });
 }
+
+// ---------- บลูทูธตรง (BLE): มือถือเป็นอุปกรณ์ (แอป Android) เครื่องแม่เชื่อมเข้าไปอ่านผ่าน Web Bluetooth ----------
+// โปรโตคอล (ฝั่งมือถืออยู่ที่ android/src/.../LinkProtocol.java)
+//   CMD เขียน: 'A'+รหัส 6 หลัก | 'O'+u32 ตำแหน่งอ่าน | 'P'+u32 ตำแหน่ง+ข้อมูล | 'E'+u32 ความยาว+u32 crc32
+//   STATUS อ่าน: u8 รุ่น, u8 ผ่านรหัสแล้ว, u32 ความยาวข้อมูล, u32 crc32, u8 รับข้อมูลล่าสุดถูกต้อง
+//   DATA อ่าน: ข้อมูลไม่เกิน 480 ไบต์จากตำแหน่งที่ตั้งไว้
+const BLE = { service: 'c0091e00-5c0a-4d1b-9a53-0c00b0e00001', cmd: 'c0091e00-5c0a-4d1b-9a53-0c00b0e00002', status: 'c0091e00-5c0a-4d1b-9a53-0c00b0e00003', data: 'c0091e00-5c0a-4d1b-9a53-0c00b0e00004' };
+const BLE_WRITE = 160;
+const u32 = (...ns) => { const b = new Uint8Array(ns.length * 4), v = new DataView(b.buffer); ns.forEach((n, i) => v.setUint32(i * 4, n)); return b; };
+const cat = (...as) => { const b = new Uint8Array(as.reduce((n, a) => n + a.length, 0)); let o = 0; for (const a of as) { b.set(a, o); o += a.length; } return b; };
+const ascii = t => new TextEncoder().encode(t);
+
+class BleLink {
+  static async open(device, code) {
+    const l = new BleLink(); l.device = device;
+    const srv = await (await device.gatt.connect()).getPrimaryService(BLE.service);
+    l.cmd = await srv.getCharacteristic(BLE.cmd); l.st = await srv.getCharacteristic(BLE.status); l.data = await srv.getCharacteristic(BLE.data);
+    await l.write(cat(ascii('A'), ascii(code)));
+    if (!(await l.status()).ok) throw Object.assign(new Error('รหัสไม่ถูกต้อง ดูรหัส 6 หลักบนจอมือถืออีกครั้ง'), { code: 'auth' });
+    return l;
+  }
+  write(b) { return this.cmd.writeValueWithResponse(b); }
+  async status() { const v = await this.st.readValue(); return { ver: v.getUint8(0), ok: v.getUint8(1) === 1, len: v.getUint32(2), crc: v.getUint32(6), got: v.getUint8(10) === 1 }; }
+  async pull(onProg) {
+    const { len, crc } = await this.status(), out = new Uint8Array(len);
+    for (let o = 0; o < len;) {
+      await this.write(cat(ascii('O'), u32(o)));
+      const v = await this.data.readValue();
+      if (!v.byteLength) throw new Error('ข้อมูลขาดหาย');
+      out.set(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), o); o += v.byteLength; onProg && onProg(o / len);
+    }
+    if (crc32(out) !== crc) throw new Error('ข้อมูลไม่ครบ ลองเชื่อมใหม่');
+    return unpackData(new TextDecoder().decode(out));
+  }
+  async push(obj, onProg) {
+    const b = ascii(await packData(obj));
+    for (let o = 0; o < b.length; o += BLE_WRITE) { await this.write(cat(ascii('P'), u32(o), b.subarray(o, o + BLE_WRITE))); onProg && onProg(Math.min(1, (o + BLE_WRITE) / b.length)); }
+    await this.write(cat(ascii('E'), u32(b.length, crc32(b))));
+    if (!(await this.status()).got) throw new Error('มือถือรับข้อมูลไม่ครบ');
+  }
+  close() { try { this.device.gatt.disconnect(); } catch { } }
+}
+
+// เครื่องแม่: ใส่รหัสจากมือถือ เลือกเครื่อง ดึงรายการ แล้วตอบกลับว่ารับรายการใดแล้ว
+function bleConnect() {
+  let link = null, busy = false, closed = false;
+  const stop = () => { closed = true; link && link.close(); };
+  const md = modal(`<h3>${ic('bt')} เชื่อมบลูทูธกับแอปมือถือ</h3>
+    <p class="muted" style="font-size:14px">ที่แอป CoopOne บนมือถือ กด <b>ส่งเข้าเครื่องแม่ &gt; เชื่อมบลูทูธกับเครื่องแม่</b> แล้วใส่รหัส 6 หลักที่ขึ้นบนจอมือถือ</p>
+    <label class="f">รหัสบนจอมือถือ</label><input class="inp" id="bc" inputmode="numeric" maxlength="6" autocomplete="off" style="font-size:26px;letter-spacing:8px;text-align:center;font-weight:700">
+    <label class="row" style="font-size:14px;margin-top:12px;gap:8px"><input type="checkbox" id="bm" ${D.members.length ? 'checked' : 'disabled'}> ส่งรายชื่อสมาชิกล่าสุดให้มือถือด้วย</label>
+    <p id="bs" style="min-height:24px;font-size:14px"></p>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-x>ปิด</button><button class="btn pri" data-ok>เลือกมือถือและเชื่อมต่อ</button></div>`, (m, close) => {
+    $('[data-x]', m).onclick = () => { stop(); close(); };
+    m.addEventListener('click', e => { if (e.target === m) stop(); });
+    const say = (t, red) => { const e = $('#bs', m); e.textContent = t; e.className = red ? 'red' : 'muted'; };
+    const pct = t => p => say(`${t} ${Math.round(p * 100)}%`);
+    $('[data-ok]', m).onclick = async () => {
+      const code = $('#bc', m).value.trim();
+      if (busy) return;
+      if (!/^\d{6}$/.test(code)) return say('ใส่รหัส 6 หลักที่ขึ้นบนจอมือถือ', true);
+      busy = true; $('[data-ok]', m).disabled = true;
+      try {
+        say('เลือกมือถือในหน้าต่างที่ขึ้นมา แล้วกด จับคู่/Pair');
+        const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE.service] }] });
+        say('กำลังเชื่อมต่อ...');
+        link = await BleLink.open(device, code);
+        if (closed) return link.close();
+        const obj = await link.pull(pct('กำลังรับรายการ'));
+        if (!obj || obj.t !== 'coop-collect') throw new Error('ข้อมูลจากมือถือไม่ถูกต้อง');
+        if ($('#bm', m).checked) await link.push(membersPack(), pct('กำลังส่งรายชื่อสมาชิก'));
+        if (closed) return;
+        close();
+        if (!obj.recs.length) { link.close(); return toast($('#bm', m).checked ? 'ส่งรายชื่อให้มือถือแล้ว ไม่มีรายการรอนำเข้า' : 'มือถือไม่มีรายการรอส่ง'); }
+        importCollect(collectRecs(obj), async ids => {
+          try { if (ids && ids.length) await link.push({ t: 'coop-ack', ids }); }
+          catch { modal('<h3>นำเข้าแล้ว แต่แจ้งมือถือไม่สำเร็จ</h3><p>รายการอยู่ในเครื่องนี้ครบแล้ว ที่มือถือให้เชื่อมใหม่อีกครั้ง หรือกด <b>เครื่องแม่รับครบแล้ว</b> ในหน้าส่ง ระบบจะไม่นับซ้ำ</p><div class="row" style="justify-content:flex-end"><button class="btn pri" data-x>ตกลง</button></div>', (x, c) => { $('[data-x]', x).onclick = c; }); }
+          link.close();
+        });
+      } catch (e) {
+        link && link.close(); link = null;
+        if (closed) return;
+        say(e && e.name === 'NotFoundError' ? 'ยังไม่ได้เลือกมือถือ ถ้าไม่เห็นชื่อมือถือ ให้เปิดบลูทูธที่คอมพิวเตอร์ และเปิดหน้าเชื่อมบลูทูธบนมือถือค้างไว้' : e && e.code === 'auth' ? e.message : 'เชื่อมต่อไม่สำเร็จ: ' + (e && e.message || e) + ' ลองใหม่อีกครั้ง หรือใช้การส่งไฟล์/QR แทน', true);
+      } finally { busy = false; const b = $('[data-ok]', m); if (b) b.disabled = false; }
+    };
+    setTimeout(() => $('#bc', m).focus(), 50);
+  });
+  return md;
+}
+
+// มือถือ (แอป Android): เปิดรอให้เครื่องแม่เชื่อมเข้ามา
+let bleSay = () => { };
+window.coopBle = async (ev, val) => {
+  if (ev === 'code') { const e = $('#bcode'); if (e) e.textContent = val; }
+  else if (ev === 'state') bleSay({ on: 'รอเครื่องแม่เชื่อมต่อ...', link: 'เชื่อมต่อแล้ว รอใส่รหัสที่เครื่องแม่', auth: 'เชื่อมต่อแล้ว กำลังส่งข้อมูล อย่าปิดหน้านี้', off: 'หลุดการเชื่อมต่อ รอเครื่องแม่เชื่อมใหม่...', retry: 'ใส่รหัสผิดหลายครั้ง เปลี่ยนรหัสใหม่แล้ว' }[val] || val);
+  else if (ev === 'error') bleSay(val, true);
+  else if (ev === 'data') {
+    if (!C) return;
+    try {
+      const o = await unpackData(val);
+      if (o.t === 'coop-members' && Array.isArray(o.members)) { C.members = o.members; C.membersAt = Date.now(); if (o.school) C.school = o.school; if (o.shareValue) C.shareValue = o.shareValue; await saveC(); toast(`ได้รายชื่อสมาชิก ${o.members.length.toLocaleString()} คน`); render(); }
+      else if (o.t === 'coop-ack' && Array.isArray(o.ids)) {
+        const ids = new Set(o.ids), now = Date.now(); let n = 0;
+        for (const r of colPending()) if (ids.has(r.id)) { await save('sales', Object.assign({}, r, { sent: now })); n++; }
+        const left = colPending().length;
+        bleSay(`เครื่องแม่รับแล้ว ${n} รายการ${left ? ` เหลือรอส่ง ${left} รายการ` : ' ครบทุกรายการ'}`); beep(); render();
+      }
+    } catch (e) { bleSay('อ่านข้อมูลจากเครื่องแม่ไม่ได้: ' + e.message, true); }
+  }
+};
+async function bleHost(list) {
+  const payload = await packData(collectPack(list));
+  modal(`<h3>${ic('bt')} เชื่อมบลูทูธกับเครื่องแม่</h3>
+    <p class="muted" style="font-size:14px">ที่คอมพิวเตอร์: <b>ตั้งค่า &gt; เครื่องเก็บเงินมือถือ &gt; เชื่อมบลูทูธกับแอปมือถือ</b> แล้วใส่รหัสนี้</p>
+    <div id="bcode" style="font-size:44px;font-weight:700;letter-spacing:8px;text-align:center;color:var(--green-d);padding:10px 0">······</div>
+    <p style="text-align:center">รอส่ง <b>${list.length} รายการ</b> · ${baht(list.reduce((a, r) => a + r.amount, 0), 2)}</p>
+    <p id="bst" class="muted" style="text-align:center;min-height:24px">กำลังเปิดบลูทูธ...</p>
+    <button class="btn block" data-x>ปิดการเชื่อมต่อ</button>`, (m, close) => {
+    bleSay = (t, red) => { const e = $('#bst', m); e.textContent = t; e.className = red ? 'red' : 'muted'; };
+    const stop = () => { NATIVE.bleStop(); bleSay = () => { }; };
+    $('[data-x]', m).onclick = () => { stop(); close(); };
+    m.addEventListener('click', e => { if (e.target === m) stop(); });
+  });
+  NATIVE.bleStart(payload);
+}
+// ปุ่มย้อนกลับของ Android: ปิดหน้าต่างบนสุด หรือกลับหน้าแรก; คืน false = ให้แอปย่อลง
+window.coopBack = () => {
+  const ms = document.querySelectorAll('.modal'), m = ms[ms.length - 1];
+  if (m) { const x = $('[data-x]', m); x ? x.click() : m.remove(); return true; }
+  if (!C && me && route() !== (isTeacher() ? 'dash' : 'pos')) { go(''); return true; }
+  return false;
+};
 
 const PAGES = {
   dash: renderDash, pos: renderPOS, exp: renderExp, members: renderMembers, settings: renderSettings,
@@ -1801,5 +1971,5 @@ function bootMsg(title, detail) {
     bootMsg('เปิดโปรแกรมไม่สำเร็จ', 'สาเหตุ: ' + String(e && e.message || e).replace(/[<>&]/g, '') + '<br>ลองปิดหน้าต่าง CoopOne อื่นทั้งหมดแล้วเปิดใหม่ ข้อมูลยังอยู่ในเครื่อง');
     console.error(e);
   }
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+  if (!NATIVE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 })();
