@@ -283,3 +283,23 @@ img.bill{max-width:100%;border-radius:var(--r-s);border:1px solid var(--line)}
   .main{padding:0}
   .card,.tw{border:none}
 }
+
+/* ---------- เครื่องเก็บเงินมือถือ (1.4) ---------- */
+.orline{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin:14px 0 8px}
+.orline:before,.orline:after{content:"";flex:1;height:1px;background:var(--line)}
+.colm{max-width:520px;margin:0 auto;padding:14px 14px 40px}
+.colh{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.colh .logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#18a04b,#0f6b33);color:#fff;display:grid;place-items:center;font-weight:700}
+.colh b{display:block}.colh small{color:var(--muted);font-size:12.5px}
+.colsum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.colsum>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:var(--sh)}
+.colsum small{display:block;color:var(--muted);font-size:12px}.colsum b{font-size:20px;display:block;margin:2px 0}
+.colscan{padding:18px;font-size:19px;border-radius:16px}.colscan .ic{width:24px;height:24px}
+.colm .mid{font-size:18px}
+.colm .kp button{height:52px}
+.colm .recent>div{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.qrbig{background:#fff;border-radius:12px;padding:8px;width:min(78vw,360px);margin:0 auto}
+.qrbig svg{width:100%;height:auto;display:block}
+.qrdots{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:8px}
+.qrdots i{width:12px;height:12px;border-radius:50%;background:var(--line)}
+.qrdots i.on{background:var(--green)}
