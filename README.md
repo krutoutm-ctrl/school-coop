@@ -51,3 +51,43 @@
 7. เปิด `admin.html` ล็อกอิน ใส่ลิงก์ไฟล์ Google Drive ของสินค้าแต่ละรายการ (แชร์แบบทุกคนที่มีลิงก์ดูได้) แล้วลองสั่งซื้อจริงด้วยคีย์ทดสอบ
 
 ข้อจำกัด: บัญชี Google ทั่วไปส่งอีเมลได้ประมาณ 100 ฉบับต่อวัน, Apps Script ตอบ webhook ด้วยการเปลี่ยนเส้นทาง (302) ซึ่ง Opn Payments อาจนับเป็นส่งไม่สำเร็จและส่งซ้ำ ระบบรองรับการส่งซ้ำและมีตัวตรวจยอดทุก 10 นาทีสำรองไว้
+
+## อัปโหลดเว็บขึ้นเซิร์ฟเวอร์
+
+### 1. สร้างแพ็กเว็บ
+```bash
+node tools/build-site.mjs                          # ยังไม่มีโดเมน
+node tools/build-site.mjs --domain kruthaijaifoo.com   # ได้โดเมนแล้ว (ใส่ชื่อโดเมนจริง)
+```
+ได้โฟลเดอร์ `site/` และไฟล์ `dist/kruthaijaifoo-site.zip` ที่มี:
+- หน้าร้าน `/`, หลังร้าน `/admin.html`, เงื่อนไขและนโยบาย `/policy.html`, เดโม CoopOne `/coopone/`, หน้า 404
+- ไฟล์ CSS/JS ติดเลขเวอร์ชันอัตโนมัติ อัปโหลดใหม่แล้วผู้ใช้เห็นของใหม่ทันที
+- นโยบายความปลอดภัยเนื้อหา (CSP) อนุญาตเฉพาะ Google Fonts และ Apps Script
+- `.htaccess` (Apache/LiteSpeed): บังคับ https, header ความปลอดภัย, แคช, บีบอัด, ปิดการเปิดดูรายชื่อไฟล์
+- `_headers` (Netlify/Cloudflare Pages), `robots.txt` (ไม่ให้ค้นหาเจอหน้าแอดมิน), `site.webmanifest`, ไอคอน, ภาพตัวอย่างตอนแชร์ลิงก์
+- เมื่อใส่ `--domain`: เพิ่ม `sitemap.xml`, ลิงก์ canonical, og:image แบบเต็ม และ `CNAME` (GitHub Pages)
+
+ก่อน build ให้แก้ `shop/data.js` ให้ครบ: เลขพร้อมเพย์, LINE, อีเมล, เบอร์โทร, ชื่อผู้ประกอบการ, ที่อยู่, `api`, สินค้าจริง และ `sampleNote: false` แล้วตรวจข้อความใน `shop/policy.html`
+
+### 2. เลือกที่วางเว็บ
+**ก. เช่าโฮสติ้ง (cPanel / DirectAdmin / Plesk)** มักมาพร้อมโดเมน
+1. เข้า File Manager > โฟลเดอร์ `public_html` (Plesk: `httpdocs`) ลบไฟล์ตัวอย่างของโฮสต์ (เช่น index.php)
+2. อัปโหลด `kruthaijaifoo-site.zip` แล้วกด Extract ให้ไฟล์อยู่ใน `public_html` โดยตรง (ไม่ใช่ `public_html/site/`)
+3. เปิด SSL ฟรี (Let's Encrypt / AutoSSL) ในแผงควบคุม
+4. ถ้าไม่เห็นไฟล์ `.htaccess` ให้เปิด "Show hidden files"
+
+**ข. ฟรี: Netlify หรือ Cloudflare Pages**
+1. สมัครบัญชี > เพิ่มเว็บใหม่แบบอัปโหลด (Netlify: Sites > Add new site > Deploy manually, Cloudflare: Workers & Pages > Create > Pages > Upload assets)
+2. ลากโฟลเดอร์ `site/` ไปวาง ได้ลิงก์ชั่วคราวทันที
+3. ผูกโดเมน: Domain management > Add custom domain แล้วตั้ง DNS ตามที่หน้าจอบอก
+
+**ค. ฟรี: GitHub Pages** วางไฟล์ใน `site/` บน branch สำหรับ Pages แล้วตั้ง Custom domain ใน Settings > Pages
+- DNS ของโดเมนหลัก: A record ชี้ไปที่ `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`
+- `www`: CNAME ชี้ไปที่ `<ชื่อผู้ใช้>.github.io`
+
+### 3. หลังเว็บออนไลน์
+1. Apps Script > Script properties: ตั้ง `SHOP_URL` = `https://โดเมนของคุณ/`
+2. Opn Payments: ใส่โดเมนเว็บไซต์ตอนสมัคร และตั้ง Webhook เป็น URL ของ Apps Script (ดูที่หน้าแอดมิน > ระบบ)
+3. ทดสอบ: สั่งซื้อจริงด้วยคีย์ทดสอบ, แชท, ติดตามคำสั่งซื้อ, ล็อกอินแอดมิน, เปิดบนมือถือ
+4. ส่ง `https://โดเมน/sitemap.xml` ใน Google Search Console เพื่อให้ค้นหาเจอเร็วขึ้น
+5. แก้ไขทีหลัง: แก้ไฟล์ใน `shop/` แล้ว build ใหม่และอัปโหลดทับ ถ้าแก้ราคา อย่าลืมอัปเดต `data.gs` ใน Apps Script ด้วย

@@ -405,6 +405,8 @@ const contacts = [
   S.line && (S.lineUrl ? `<a href="${esc(S.lineUrl)}" target="_blank" rel="noopener">LINE ${esc(S.line)}</a>` : 'LINE ' + esc(S.line)),
   S.phone && 'โทร ' + esc(S.phone),
   S.email && esc(S.email),
+  S.ownerName && esc(S.ownerName),
+  S.address && esc(S.address),
   S.facebook && `<a href="${esc(S.facebook)}" target="_blank" rel="noopener">Facebook</a>`,
 ].filter(Boolean);
 $('contact').innerHTML = (contacts.length ? contacts : ['ใส่ช่องทางติดต่อได้ที่ไฟล์ data.js']).map(c => `<li>${c}</li>`).join('');

@@ -330,3 +330,16 @@ body.chatting .chatfab{display:none}
 .track button{justify-self:start}
 .tres,.files{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ord .row{display:flex;gap:6px;flex-wrap:wrap}
+
+/* หน้านโยบาย */
+.doc{max-width:760px}
+.doc h1{font-size:clamp(32px,4vw,44px)}
+.doc h2{font-size:26px;margin:34px 0 10px}
+.doc h3{font-size:18px;margin:18px 0 6px}
+.doc p,.doc li{color:var(--sub)}
+.doc ul{padding-left:22px;display:grid;gap:6px;margin:6px 0}
+.doc .note{margin:10px 0 0}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 6px}
+.toc a{border:1.5px solid var(--line);border-radius:999px;padding:8px 14px;text-decoration:none;font-weight:500;min-height:40px}
+.toc a:hover{border-color:var(--heart);color:var(--heart-d)}
+.form .hint a{color:var(--heart-d)}
