@@ -2,6 +2,7 @@
 //   node tools/build-site.mjs                      -> site/ และ dist/kruthaijaifoo-site.zip
 //   node tools/build-site.mjs --domain example.com -> เติม canonical, sitemap, og:image, CNAME ตามโดเมน
 // ไม่ต้องติดตั้งอะไรเพิ่ม (ใช้ Node.js 18+ และคำสั่ง zip ถ้ามี)
+import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -29,11 +30,11 @@ fs.mkdirSync(OUT, { recursive: true });
 // ---------- ไฟล์ร้าน ----------
 let data = read(path.join(SHOP, 'data.js')).replace(/demoCoopOne:\s*'[^']*'/, "demoCoopOne: 'coopone/'");
 write(path.join(OUT, 'data.js'), data);
-for (const f of ['shop.css', 'shop.js', 'pager.js', 'admin.css', 'admin.js', 'policy.js']) copy(path.join(SHOP, f), path.join(OUT, f));
+for (const f of ['shop.css', 'classroom.css', 'shop.js', 'classroom.js', 'pager.js', 'admin.css', 'admin.js', 'policy.js']) copy(path.join(SHOP, f), path.join(OUT, f));
 copy(path.join(ROOT, 'lib/qrcode.min.js'), path.join(OUT, 'lib/qrcode.min.js'));
 copyDir(path.join(SHOP, 'assets'), path.join(OUT, 'assets'));
 const ver = {};
-for (const f of ['shop.css', 'shop.js', 'pager.js', 'admin.css', 'admin.js', 'policy.js', 'data.js', 'lib/qrcode.min.js']) ver[f] = hash(read(path.join(OUT, f)));
+for (const f of ['shop.css', 'classroom.css', 'shop.js', 'classroom.js', 'pager.js', 'admin.css', 'admin.js', 'policy.js', 'data.js', 'lib/qrcode.min.js']) ver[f] = hash(read(path.join(OUT, f)));
 
 // ที่อยู่ระบบหลังบ้าน (Apps Script) ต้องอนุญาตใน CSP
 const api = (data.match(/\bapi:\s*'([^']*)'/) || [])[1] || '';
@@ -50,7 +51,7 @@ function page(file, { index = true } = {}) {
   h = h.replace(/<script type="module">const h=self\.claude\?\.hot[\s\S]*?<\/script>\n?/, ''); // ใช้เฉพาะหน้าตัวอย่าง
   h = h.replace(/<meta name="claude:search"[^>]*>\n?/, '');
   h = h.replace('../lib/qrcode.min.js', 'lib/qrcode.min.js');
-  h = h.replace(/(href|src)="(shop\.css|shop\.js|pager\.js|admin\.css|admin\.js|policy\.js|data\.js|lib\/qrcode\.min\.js)"/g, (m, a, f) => `${a}="${f}?v=${ver[f]}"`);
+  h = h.replace(/(href|src)="(shop\.css|classroom\.css|shop\.js|classroom\.js|pager\.js|admin\.css|admin\.js|policy\.js|data\.js|lib\/qrcode\.min\.js)"/g, (m, a, f) => `${a}="${f}?v=${ver[f]}"`);
   h = h.replace(/<link rel="icon" href="data:[^"]*">/, '<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="assets/icon-180.png">');
   const head = [`<meta http-equiv="Content-Security-Policy" content="${CSP}">`];
   if (index) {
@@ -67,11 +68,15 @@ write(path.join(OUT, 'policy.html'), page('policy.html', { index: false }).repla
 write(path.join(OUT, 'site.webmanifest'), JSON.stringify({ name: 'ครูไทยใจฟู', short_name: 'ครูไทยใจฟู', start_url: './', display: 'browser', background_color: '#ffffff', theme_color: '#ffb3cf', lang: 'th', icons: [{ src: 'assets/icon-180.png', sizes: '180x180', type: 'image/png' }, { src: 'assets/icon-512.png', sizes: '512x512', type: 'image/png' }] }, null, 2));
 
 // ---------- หน้า 404 ----------
+// วาดนักเรียนจาก classroom.js ตัวเดียวกับหน้าร้าน
+const stub = { window: {}, document: { querySelectorAll: () => [] } };
+vm.runInNewContext(read(path.join(SHOP, 'classroom.js')), stub);
+const kid404 = stub.window.KJFArt.kid({ hair: 'spiky', hc: '#4a3226', skin: 'b', mood: 'open', raise: true });
 write(path.join(OUT, '404.html'), `<!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>ไม่พบหน้านี้ · ครูไทยใจฟู</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#ffb3cf;color:#2a1420;font:17px/1.6 "Noto Sans Thai",Tahoma,sans-serif;text-align:center;padding:24px}h1{font-size:40px;margin:12px 0 4px}a{display:inline-block;margin-top:18px;background:#e6287a;color:#fff;text-decoration:none;padding:12px 26px;border-radius:999px;font-weight:600}svg{width:96px;height:96px}</style></head>
-<body><main><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 54C16 43 8 35 8 25a12 12 0 0 1 24-4 12 12 0 0 1 24 4c0 10-8 18-24 29z" fill="#e6287a"/></svg><h1>ไม่พบหน้านี้</h1><p>ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><a href="/">กลับหน้าร้าน</a></main></body></html>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:repeating-linear-gradient(90deg,#ffc4da 0 46px,#ffb7d1 46px 92px);color:#fff;font:17px/1.6 "Noto Sans Thai",Tahoma,sans-serif;text-align:center}main{width:min(460px,calc(100vw - 72px));padding:34px 20px 0;box-sizing:border-box;background:#2c7a5a;border:3px solid #3a1c2c;border-radius:20px;box-shadow:0 0 0 12px #f7b76a,0 0 0 15px #3a1c2c}h1{font-size:36px;line-height:1.3;margin:0 0 4px}p{margin:0}a{display:inline-block;margin:18px 0 6px;background:#e6287a;color:#fff;text-decoration:none;padding:10px 26px;border-radius:999px;border:3px solid #3a1c2c;box-shadow:0 4px 0 #3a1c2c;font-weight:600}svg{width:210px;height:auto;display:block;margin:auto}</style></head>
+<body><main><h1>ไม่พบหน้านี้</h1><p>ลิงก์อาจพิมพ์ผิด หรือหน้านี้ถูกย้ายไปแล้ว</p><a href="/">กลับหน้าร้าน</a>${kid404}</main></body></html>
 `);
 
 // ---------- เดโม CoopOne ----------

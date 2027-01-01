@@ -5,6 +5,7 @@ const P = window.PRODUCTS || [];
 const SERVER = S.backend === 'server'; // ใช้เซิร์ฟเวอร์ของร้าน (server/): คูปอง สลิป และลิงก์ไฟล์ตรวจที่เซิร์ฟเวอร์
 const $ = id => document.getElementById(id);
 const PG = window.KJFPager;
+const ART = window.KJFArt; // ตัวการ์ตูนและภาพปก (classroom.js)
 const STEPS = ['ตะกร้า', 'ข้อมูลผู้ซื้อ', 'ชำระเงิน', 'รับไฟล์'];
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let sysCar = null;
@@ -18,31 +19,16 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
-// ---------- ภาพปก (วาดด้วย SVG) ----------
+// ---------- ภาพปก ----------
 function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
   const ch = s => Math.max(0, Math.min(255, ((n >> s) & 255) + amt));
   return '#' + ((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0');
 }
-function paper(x, y, w, h, c, rot = 0) {
-  const lines = [0, 1, 2, 3, 4].map(i => `<rect x="${x + 14}" y="${y + 40 + i * 16}" width="${w - 28 - (i % 2) * 22}" height="5" rx="2.5" fill="#dfe1ea"/>`).join('');
-  return `<g transform="rotate(${rot} ${x + w / 2} ${y + h / 2})"><rect x="${x + 5}" y="${y + 7}" width="${w}" height="${h}" rx="8" fill="#000" opacity=".12"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#fff"/><rect x="${x + 14}" y="${y + 14}" width="${w * .45}" height="12" rx="6" fill="${c}"/>${lines}</g>`;
-}
-const ART = {
-  sheet: c => paper(150, 34, 130, 170, c, 7) + paper(118, 44, 130, 170, c, -5) + `<circle cx="226" cy="64" r="10" fill="none" stroke="#10b981" stroke-width="4" transform="rotate(-5 183 129)"/>`,
-  slides: c => `<rect x="86" y="44" width="228" height="140" rx="10" fill="#000" opacity=".12" transform="translate(5 7)"/><rect x="86" y="44" width="228" height="140" rx="10" fill="#fff"/><rect x="100" y="58" width="90" height="12" rx="6" fill="${c}"/><circle cx="150" cy="130" r="34" fill="${shade(c, 60)}"/><path d="M150 130V96a34 34 0 0 1 32 22z" fill="${c}"/><rect x="204" y="100" width="18" height="60" rx="3" fill="${c}"/><rect x="230" y="120" width="18" height="40" rx="3" fill="${shade(c, 60)}"/><rect x="256" y="88" width="18" height="72" rx="3" fill="${c}"/><rect x="186" y="184" width="28" height="22" fill="#d7d3e2"/><rect x="160" y="204" width="80" height="8" rx="4" fill="#d7d3e2"/>`,
-  game: c => ['A', 'B', 'C'].map((l, i) => `<g transform="rotate(${-16 + i * 16} 200 220)"><rect x="${152}" y="${40}" width="96" height="134" rx="12" fill="#000" opacity=".12" transform="translate(4 6)"/><rect x="152" y="40" width="96" height="134" rx="12" fill="#fff"/><rect x="162" y="50" width="76" height="70" rx="8" fill="${i === 1 ? shade(c, 70) : shade(c, 50 + i * 10)}"/><text x="200" y="100" text-anchor="middle" font-family="Mitr,sans-serif" font-size="40" fill="${c}">${l}</text><rect x="170" y="134" width="60" height="8" rx="4" fill="#dfe1ea"/><rect x="180" y="150" width="40" height="8" rx="4" fill="#dfe1ea"/></g>`).join(''),
-  exam: c => paper(126, 30, 150, 186, c, -3) + [0, 1, 2, 3].map(i => `<g transform="rotate(-3 201 123)">${[0, 1, 2, 3].map(j => `<circle cx="${156 + j * 26}" cy="${96 + i * 28}" r="8" fill="${(i + j) % 3 === 0 ? c : 'none'}" stroke="${c}" stroke-width="2.5"/>`).join('')}</g>`).join('') + `<text x="252" y="76" font-family="Mitr,sans-serif" font-size="26" fill="#e5304f" transform="rotate(-12 252 76)">A+</text>`,
-  plan: c => `<rect x="126" y="30" width="150" height="190" rx="12" fill="#000" opacity=".12" transform="translate(5 7)"/><rect x="126" y="30" width="150" height="190" rx="12" fill="${shade(c, -40)}"/><rect x="136" y="44" width="130" height="168" rx="6" fill="#fff"/><rect x="174" y="22" width="54" height="22" rx="6" fill="#c9c3d6"/><rect x="186" y="16" width="30" height="14" rx="7" fill="#9e97ad"/>${[0, 1, 2, 3, 4].map(i => `<rect x="150" y="${64 + i * 28}" width="16" height="16" rx="4" fill="none" stroke="${c}" stroke-width="2.5"/>${i < 3 ? `<path d="M153 ${72 + i * 28}l4 4 7-8" stroke="${c}" stroke-width="2.5" fill="none"/>` : ''}<rect x="174" y="${68 + i * 28}" width="${78 - (i % 2) * 20}" height="7" rx="3.5" fill="#dfe1ea"/>`).join('')}`,
-  poster: c => `<path d="M40 30Q200 80 360 30" stroke="#fff" stroke-width="3" fill="none"/>${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = 60 + i * 46, y = 36 + Math.sin(i / 6 * Math.PI) * 22; return `<path d="M${x - 16} ${y}h32l-16 28z" fill="${['#fff', shade(c, 60), '#ffcc33'][i % 3]}"/>`; }).join('')}<rect x="120" y="94" width="160" height="120" rx="10" fill="#000" opacity=".12" transform="translate(5 7)"/><rect x="120" y="94" width="160" height="120" rx="10" fill="#fff"/><text x="200" y="166" text-anchor="middle" font-family="Mitr,sans-serif" font-size="40" fill="${c}">ก–ฮ</text><path d="M200 196c-10-7-14-11-14-16a7 7 0 0 1 14-2 7 7 0 0 1 14 2c0 5-4 9-14 16z" fill="#ff4f6d"/>`,
-  system: c => `<rect x="80" y="40" width="240" height="150" rx="12" fill="#000" opacity=".14" transform="translate(5 8)"/><rect x="80" y="40" width="240" height="150" rx="12" fill="#2b2838"/><rect x="90" y="50" width="220" height="130" rx="5" fill="#fff"/><rect x="90" y="50" width="54" height="130" fill="${c}"/>${[0, 1, 2, 3].map(i => `<rect x="100" y="${64 + i * 18}" width="${34 - (i % 2) * 8}" height="6" rx="3" fill="#fff" opacity="${i ? .6 : 1}"/>`).join('')}<rect x="156" y="60" width="66" height="34" rx="6" fill="${shade(c, 80)}"/><rect x="230" y="60" width="70" height="34" rx="6" fill="#f1eff6"/><rect x="164" y="70" width="30" height="7" rx="3" fill="${c}"/><rect x="164" y="82" width="44" height="5" rx="2.5" fill="${shade(c, 40)}"/>${[22, 34, 18, 44, 28, 38].map((h, i) => `<rect x="${160 + i * 22}" y="${168 - h}" width="13" height="${h}" rx="2" fill="${i === 3 ? '#ff4f6d' : c}"/>`).join('')}<path d="M60 190h280l-14 16H74z" fill="#4a465c"/>`,
-  web: c => `<rect x="70" y="40" width="260" height="170" rx="12" fill="#000" opacity=".12" transform="translate(5 7)"/><rect x="70" y="40" width="260" height="170" rx="12" fill="#fff"/><rect x="70" y="40" width="260" height="26" rx="12" fill="#ece8f3"/><rect x="70" y="56" width="260" height="10" fill="#ece8f3"/>${['#ff5f57', '#febc2e', '#28c840'].map((f, i) => `<circle cx="${86 + i * 14}" cy="53" r="4.5" fill="${f}"/>`).join('')}<rect x="84" y="78" width="232" height="58" rx="8" fill="${shade(c, 70)}"/><circle cx="114" cy="107" r="18" fill="${c}"/><rect x="142" y="96" width="90" height="9" rx="4.5" fill="${c}"/><rect x="142" y="112" width="130" height="6" rx="3" fill="#fff"/>${[0, 1, 2].map(i => `<rect x="${84 + i * 80}" y="146" width="72" height="52" rx="8" fill="#f3f1f8"/><rect x="${92 + i * 80}" y="154" width="40" height="6" rx="3" fill="${c}"/>`).join('')}`,
-};
 function cover(p, label = true) {
   if (p.img) return `<img class="cimg" src="${esc(p.img)}" alt="" loading="lazy">`;
-  const c = p.color || '#ff6b57';
   const lv = p.levels.map(l => LEVELS[l]).join(' · ');
-  return `<svg viewBox="0 0 400 260" aria-hidden="true"><rect width="400" height="260" fill="${c}"/><circle cx="350" cy="30" r="90" fill="${shade(c, 28)}"/><circle cx="30" cy="250" r="70" fill="${shade(c, -18)}"/>${(ART[p.kind] || ART.sheet)(c)}${label ? `<rect x="14" y="220" width="${Math.min(372, 24 + (esc(p.subject).length + lv.length + 3) * 10.5)}" height="28" rx="14" fill="#fff" opacity=".95"/><text x="27" y="239.5" font-family="Anuphan,sans-serif" font-size="15" font-weight="600" fill="#1f1a2e">${esc(p.subject)} · ${esc(lv)}</text>` : ''}</svg>`;
+  return ART.cover(p.color || '#ff6b57', p.kind, label ? `${esc(p.subject)} · ${esc(lv)}` : '');
 }
 function samplePage(p, i) {
   const c = p.color;
@@ -210,7 +196,7 @@ addEventListener('hashchange', route);
 // ตะกร้า
 function renderCart() {
   const t = totals();
-  if (!cart.length) { $('cartBody').innerHTML = `<div class="blank"><p>ยังไม่มีสินค้าในตะกร้า</p><button type="button" class="primary" data-close>เลือกสื่อการสอน</button></div>`; return; }
+  if (!cart.length) { $('cartBody').innerHTML = `<div class="blank">${ART.kid({ ...ART.CAST[0], mood: 'smile' })}<p>ยังไม่มีสินค้าในตะกร้า</p><button type="button" class="primary" data-close>เลือกสื่อการสอน</button></div>`; return; }
   $('cartBody').innerHTML = `<div class="stepbar">${PG.steps({ current: 1, labels: STEPS })}</div><div class="items">${cart.map(x => { const l = lineOf(x); return `<div class="it">${cover(l.p, false)}<div><b>${esc(l.name)}</b><small>${esc(l.p.format)}</small></div><div style="text-align:right"><b>${l.price ? '฿' + baht(l.price) : 'ฟรี'}</b><button type="button" class="rm" data-rm="${esc(x.id)}">ลบ</button></div></div>`; }).join('')}</div>
   <div class="cfoot"><form class="coupon" id="cpForm"><label class="sr" for="cp">รหัสคูปอง</label><input id="cp" placeholder="รหัสคูปองส่วนลด" value="${esc(coupon)}" autocomplete="off"><button class="outline" type="submit">ใช้คูปอง</button></form>
   <div class="sumrow"><span>รวม ${cart.length} รายการ</span><span>฿${baht(t.sub)}</span></div>
@@ -456,7 +442,7 @@ function renderOrders(msg = '') {
   $('ordBody').innerHTML = track + (orders.length ? orders.slice(ordFrom, ordFrom + ORD_SIZE).map((o, j) => { const i = ordFrom + j; return `<div class="ord"><header><b>${esc(o.no)}</b><small>${esc(o.at)} · <span class="st">${esc(o.status)}</span></small></header><span>${o.items.map(x => esc(x.name)).join(', ')}</span>
     ${(o.files || []).length ? `<div class="files">${o.files.map(f => `<a class="mlink" href="${esc(f.link)}" target="_blank" rel="noopener">ดาวน์โหลด ${esc(f.name)}</a>`).join('')}</div>` : ''}
     <div class="buy"><span class="price">฿${baht(o.total)}</span><span class="row">${API && o.synced !== false ? `<button type="button" class="ghost" data-sync="${i}">อัปเดตสถานะ</button>` : ''}<button type="button" class="add" data-ord="${i}">${o.total > 0 && !isPaid(o) ? 'ชำระเงิน' : 'ดูรายละเอียด'}</button></span></div></div>`; }).join('') + `<div class="pgwrap" id="ordPager">${PG.bordered({ page: ordPage, pages: ordPages, label: 'หน้าคำสั่งซื้อ' })}</div>` + `<p class="hint" style="padding:0 18px 18px">เก็บไว้ในเบราว์เซอร์เครื่องนี้ ${orders.length} รายการ</p>`
-    : '<div class="blank"><p>ยังไม่มีคำสั่งซื้อจากเครื่องนี้</p></div>');
+    : `<div class="blank">${ART.kid(ART.CAST[3])}<p>ยังไม่มีคำสั่งซื้อจากเครื่องนี้</p></div>`);
   if ($('ordPager')) PG.bind($('ordPager'), n => { ordPage = n; renderOrders(); $('ordPager').querySelector('[aria-current]')?.focus(); });
   $('ordBody').querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { $('orders').close(); showOrder(orders[+b.dataset.ord]); });
   $('ordBody').querySelectorAll('[data-sync]').forEach(b => b.onclick = async () => {
