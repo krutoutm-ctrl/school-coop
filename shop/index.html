@@ -142,19 +142,55 @@
     </div>
   </section>
 
-  <section class="perks">
-    <div class="wrap perkrow">
-      <div><b>ไฟล์แก้ไขได้</b><span>Word, PowerPoint, Canva ใส่ชื่อโรงเรียนเองได้</span></div>
-      <div><b>ตัดเงินผ่านแอปธนาคาร</b><span>กดยืนยันในแอป ไม่ต้องส่งสลิป หรือสแกน QR พร้อมเพย์</span></div>
-      <div><b>รับไฟล์ภายในวัน</b><span>ส่งลิงก์ดาวน์โหลดทางอีเมลหรือ LINE</span></div>
-      <div><b>ระบบไม่มีรายเดือน</b><span>จ่ายครั้งเดียว ใช้ได้ทั้งโรงเรียน</span></div>
+  <section class="bento-band" aria-labelledby="bentoTitle">
+    <div class="wrap">
+      <h2 class="sr" id="bentoTitle">จุดเด่นของร้าน</h2>
+      <div class="bento" id="bento">
+        <a class="bt bt-hero" href="#materials">
+          <span class="bt-k">สื่อการสอน</span>
+          <b>ไฟล์พร้อมใช้ แก้ไขได้เอง</b>
+          <span class="bt-s">Word, PowerPoint, Canva ใส่ชื่อโรงเรียนและปรับให้เข้ากับห้องเรียนได้</span>
+          <span class="bt-pages" id="btPages" aria-hidden="true"></span>
+          <span class="bt-go">ดูสื่อทั้งหมด →</span>
+        </a>
+        <div class="bt bt-stats"><span class="bt-k">ในร้านตอนนี้</span><div class="bt-nums" id="btStats"></div></div>
+        <div class="bt bt-pay">
+          <span class="bt-k">ชำระเงิน</span>
+          <b id="btPayTitle">ตัดเงินผ่านแอปธนาคาร</b>
+          <span class="bt-s" id="btPayText">กดยืนยันในแอป ไม่ต้องส่งสลิป หรือสแกน QR พร้อมเพย์ได้ทุกธนาคาร</span>
+          <span class="bt-banks" id="btBanks"></span>
+        </div>
+        <div class="bt bt-file">
+          <span class="bt-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h7l5 5v13H8zM15 3v5h5M4 7v14h11"/></svg></span>
+          <b>รับไฟล์ทาง Google Drive</b><span class="bt-s">ส่งลิงก์ทางอีเมลและในหน้าคำสั่งซื้อ หลังร้านยืนยันยอด</span>
+        </div>
+        <a class="bt bt-sys" href="#systems">
+          <span class="bt-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H4zM9 20h6M12 16v4"/></svg></span>
+          <b>ระบบไม่มีรายเดือน</b><span class="bt-s">จ่ายครั้งเดียว ใช้ได้ทั้งโรงเรียน</span>
+        </a>
+        <button type="button" class="bt bt-free" data-q="ฟรี">
+          <span class="bt-big" id="btFree">ฟรี</span><b>ของฟรีสำหรับครู</b><span class="bt-s">ดาวน์โหลดได้ทันที ไม่ต้องชำระเงิน</span>
+        </button>
+        <a class="bt bt-promo" id="btPromo" href="#how">
+          <span class="bt-k">วิธีสั่งซื้อ</span><b>สั่งซื้อง่ายใน 4 ขั้นตอน</b><span class="bt-s">เลือกใส่ตะกร้า กรอกข้อมูล ชำระเงิน แล้วรับไฟล์</span>
+        </a>
+        <button type="button" class="bt bt-chat" id="btChat">
+          <span class="bt-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></span>
+          <b>มีคำถาม? คุยกับร้าน</b><span class="bt-s" id="btHours">ผู้ช่วยตอบทันที และส่งต่อแอดมินได้</span>
+        </button>
+      </div>
     </div>
+  </section>
+
+  <section class="marq" id="marqueeBox" aria-label="สินค้าและหมวดยอดนิยม" hidden>
+    <div id="marquee"></div>
   </section>
 
   <section class="band soft" id="news" hidden>
     <div class="wrap">
       <div class="sechead"><div><h2>ข่าวและโปรโมชัน</h2><p>อัปเดตสินค้าใหม่ ส่วนลด และเรื่องน่ารู้จากร้าน</p></div></div>
       <div class="news" id="newsList"></div>
+      <div class="pgwrap" id="newsPager"></div>
     </div>
   </section>
 
@@ -179,6 +215,7 @@
       </div>
       <div class="chips" id="levels" role="group" aria-label="ระดับชั้น"></div>
       <div class="grid" id="matGrid"></div>
+      <div class="pgwrap" id="matPager"></div>
       <p class="empty" id="matEmpty" hidden>ไม่พบสื่อที่ตรงกับการค้นหา ลองคำอื่นหรือล้างตัวกรอง <button type="button" class="link" id="clearF">ล้างตัวกรอง</button></p>
       <p class="note" id="sampleNote">รายการและราคาในหน้านี้เป็นตัวอย่าง</p>
     </div>
@@ -192,7 +229,47 @@
           <p>จ่ายครั้งเดียว ใช้ได้ทั้งโรงเรียน เลือกติดตั้งเองหรือให้เราติดตั้งให้</p>
         </div>
       </div>
-      <div class="sysgrid" id="sysGrid"></div>
+      <div class="sysgrid orbit" id="sysGrid"></div>
+      <div class="pgwrap dark" id="sysPager"></div>
+
+      <div class="ba-box" id="baBox">
+        <div class="ba-text">
+          <h3>ก่อนและหลังใช้ระบบสหกรณ์</h3>
+          <p>เลื่อนแถบเพื่อเทียบงานสหกรณ์ร้านค้าแบบจดสมุด กับแบบใช้ระบบ CoopOne</p>
+          <ul class="ba-list">
+            <li><b>แบบเดิม</b>จดขายลงสมุด คิดยอดและปันผลด้วยเครื่องคิดเลข ตรวจย้อนหลังยาก</li>
+            <li><b>ใช้ระบบ</b>ขายหน้าร้าน สต็อก สมาชิก และรายงานอยู่ที่เดียว ระบบคิดยอดให้</li>
+          </ul>
+          <button type="button" class="primary" id="baCta">ดูระบบ CoopOne</button>
+        </div>
+        <div class="ba" id="ba" style="--x:50%">
+          <div class="ba-pane ba-before" aria-hidden="true">
+            <svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#f3e7d3"/><rect x="60" y="40" width="520" height="320" rx="10" fill="#fffaf0" stroke="#d9c4a0" stroke-width="3"/><line x1="320" y1="40" x2="320" y2="360" stroke="#d9c4a0" stroke-width="3"/>
+            <g stroke="#c9d6ea" stroke-width="2"><line x1="80" y1="95" x2="300" y2="95"/><line x1="80" y1="130" x2="300" y2="130"/><line x1="80" y1="165" x2="300" y2="165"/><line x1="80" y1="200" x2="300" y2="200"/><line x1="80" y1="235" x2="300" y2="235"/><line x1="80" y1="270" x2="300" y2="270"/><line x1="80" y1="305" x2="300" y2="305"/><line x1="340" y1="95" x2="560" y2="95"/><line x1="340" y1="130" x2="560" y2="130"/><line x1="340" y1="165" x2="560" y2="165"/><line x1="340" y1="200" x2="560" y2="200"/><line x1="340" y1="235" x2="560" y2="235"/></g>
+            <g fill="none" stroke="#35508a" stroke-width="3" stroke-linecap="round"><path d="M88 88q20-10 40 0t40 0 30-4"/><path d="M88 123q16 6 32-2t34 2"/><path d="M88 158q24-8 44 0t28-2"/><path d="M88 193q18 8 36 0t40 4"/><path d="M88 228q22-6 40 2"/><path d="M240 88h40M246 123h34M238 158h42M244 193h36M250 228h30"/><path d="M348 88q30-8 60 0t40-2"/><path d="M348 123q20 8 44 0"/><path d="M348 158q26-6 50 2t30 0"/></g>
+            <g stroke="#d33" stroke-width="3" fill="none"><path d="M236 262l52 14"/><circle cx="262" cy="300" r="18"/></g>
+            <rect x="430" y="250" width="110" height="140" rx="14" fill="#4a4f5c" transform="rotate(-10 485 320)"/><rect x="446" y="264" width="78" height="26" rx="4" fill="#b9d98c" transform="rotate(-10 485 320)"/>
+            <g fill="#7c8190" transform="rotate(-10 485 320)"><rect x="446" y="302" width="20" height="16" rx="3"/><rect x="475" y="302" width="20" height="16" rx="3"/><rect x="504" y="302" width="20" height="16" rx="3"/><rect x="446" y="326" width="20" height="16" rx="3"/><rect x="475" y="326" width="20" height="16" rx="3"/><rect x="504" y="326" width="20" height="16" rx="3"/><rect x="446" y="350" width="20" height="16" rx="3"/><rect x="475" y="350" width="20" height="16" rx="3"/><rect x="504" y="350" width="20" height="16" rx="3" fill="#e0875a"/></g>
+            <text x="80" y="66" font-family="Mitr, sans-serif" font-size="22" fill="#6b4f2a">บัญชีขายประจำวัน</text></svg>
+            <span class="ba-tag">แบบเดิม</span>
+          </div>
+          <div class="ba-pane ba-after" aria-hidden="true">
+            <svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#eef7f0"/><rect x="40" y="30" width="560" height="340" rx="16" fill="#fff" stroke="#cfe6d6" stroke-width="2"/><rect x="40" y="30" width="120" height="340" rx="16" fill="#16a34a"/><rect x="144" y="30" width="16" height="340" fill="#16a34a"/>
+            <g fill="#bff0cf"><rect x="60" y="62" width="80" height="12" rx="6"/><rect x="60" y="100" width="64" height="10" rx="5" opacity=".7"/><rect x="60" y="130" width="72" height="10" rx="5" opacity=".7"/><rect x="60" y="160" width="58" height="10" rx="5" opacity=".7"/><rect x="60" y="190" width="68" height="10" rx="5" opacity=".7"/></g>
+            <g font-family="Mitr, sans-serif"><rect x="184" y="56" width="124" height="74" rx="12" fill="#ecfdf3"/><text x="198" y="84" font-size="15" fill="#4b6b57">ยอดขายวันนี้</text><text x="198" y="116" font-size="26" fill="#15803d">฿4,280</text>
+            <rect x="322" y="56" width="124" height="74" rx="12" fill="#eff6ff"/><text x="336" y="84" font-size="15" fill="#4b5b7b">สมาชิก</text><text x="336" y="116" font-size="26" fill="#1d4ed8">312</text>
+            <rect x="460" y="56" width="120" height="74" rx="12" fill="#fff7ed"/><text x="474" y="84" font-size="15" fill="#7b5b3b">สินค้าใกล้หมด</text><text x="474" y="116" font-size="26" fill="#c2410c">3</text></g>
+            <g fill="#22c55e"><rect x="196" y="270" width="28" height="70" rx="6"/><rect x="238" y="240" width="28" height="100" rx="6"/><rect x="280" y="256" width="28" height="84" rx="6"/><rect x="322" y="210" width="28" height="130" rx="6"/><rect x="364" y="226" width="28" height="114" rx="6"/><rect x="406" y="190" width="28" height="150" rx="6"/></g>
+            <rect x="184" y="152" width="262" height="12" rx="6" fill="#e5efe8"/><rect x="460" y="152" width="120" height="188" rx="12" fill="#f6faf7"/>
+            <g fill="#cfe6d6"><rect x="474" y="170" width="92" height="10" rx="5"/><rect x="474" y="196" width="76" height="10" rx="5"/><rect x="474" y="222" width="86" height="10" rx="5"/><rect x="474" y="248" width="70" height="10" rx="5"/></g>
+            <path d="M474 300l18 16 34-34" stroke="#16a34a" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="ba-tag">ใช้ระบบ</span>
+          </div>
+          <div class="ba-handle" aria-hidden="true"><span>↔</span></div>
+          <label class="sr" for="baRange">เลื่อนเทียบก่อนและหลังใช้ระบบ</label>
+          <input type="range" id="baRange" min="0" max="100" value="50">
+        </div>
+      </div>
     </div>
   </section>
 
@@ -273,6 +350,7 @@
 <dialog id="co" class="modal" aria-labelledby="coTitle">
   <div class="mhead"><h3 id="coTitle">ข้อมูลผู้ซื้อ</h3><button type="button" class="x" data-close aria-label="ปิด">×</button></div>
   <form id="coForm" class="form">
+    <div class="stepbar" id="coSteps"></div>
     <div class="two">
       <label>ชื่อ–นามสกุล<input id="bName" name="name" required autocomplete="name"></label>
       <label>โรงเรียน<input id="bSchool" name="school" autocomplete="organization"></label>
@@ -335,6 +413,7 @@
 
 <script src="../lib/qrcode.min.js"></script>
 <script src="data.js"></script>
+<script src="pager.js"></script>
 <script src="shop.js"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#coForm input:not([name=pay]):not([name=bank]),#coForm textarea,#chatIn').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>

@@ -29,11 +29,11 @@ fs.mkdirSync(OUT, { recursive: true });
 // ---------- ไฟล์ร้าน ----------
 let data = read(path.join(SHOP, 'data.js')).replace(/demoCoopOne:\s*'[^']*'/, "demoCoopOne: 'coopone/'");
 write(path.join(OUT, 'data.js'), data);
-for (const f of ['shop.css', 'shop.js', 'admin.css', 'admin.js', 'policy.js']) copy(path.join(SHOP, f), path.join(OUT, f));
+for (const f of ['shop.css', 'shop.js', 'pager.js', 'admin.css', 'admin.js', 'policy.js']) copy(path.join(SHOP, f), path.join(OUT, f));
 copy(path.join(ROOT, 'lib/qrcode.min.js'), path.join(OUT, 'lib/qrcode.min.js'));
 copyDir(path.join(SHOP, 'assets'), path.join(OUT, 'assets'));
 const ver = {};
-for (const f of ['shop.css', 'shop.js', 'admin.css', 'admin.js', 'policy.js', 'data.js', 'lib/qrcode.min.js']) ver[f] = hash(read(path.join(OUT, f)));
+for (const f of ['shop.css', 'shop.js', 'pager.js', 'admin.css', 'admin.js', 'policy.js', 'data.js', 'lib/qrcode.min.js']) ver[f] = hash(read(path.join(OUT, f)));
 
 // ที่อยู่ระบบหลังบ้าน (Apps Script) ต้องอนุญาตใน CSP
 const api = (data.match(/\bapi:\s*'([^']*)'/) || [])[1] || '';
@@ -50,7 +50,7 @@ function page(file, { index = true } = {}) {
   h = h.replace(/<script type="module">const h=self\.claude\?\.hot[\s\S]*?<\/script>\n?/, ''); // ใช้เฉพาะหน้าตัวอย่าง
   h = h.replace(/<meta name="claude:search"[^>]*>\n?/, '');
   h = h.replace('../lib/qrcode.min.js', 'lib/qrcode.min.js');
-  h = h.replace(/(href|src)="(shop\.css|shop\.js|admin\.css|admin\.js|policy\.js|data\.js|lib\/qrcode\.min\.js)"/g, (m, a, f) => `${a}="${f}?v=${ver[f]}"`);
+  h = h.replace(/(href|src)="(shop\.css|shop\.js|pager\.js|admin\.css|admin\.js|policy\.js|data\.js|lib\/qrcode\.min\.js)"/g, (m, a, f) => `${a}="${f}?v=${ver[f]}"`);
   h = h.replace(/<link rel="icon" href="data:[^"]*">/, '<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="assets/icon-180.png">');
   const head = [`<meta http-equiv="Content-Security-Policy" content="${CSP}">`];
   if (index) {

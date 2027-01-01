@@ -4,6 +4,11 @@ const S = window.SHOP || {};
 const P = window.PRODUCTS || [];
 const SERVER = S.backend === 'server'; // ใช้เซิร์ฟเวอร์ของร้าน (server/): คูปอง สลิป และลิงก์ไฟล์ตรวจที่เซิร์ฟเวอร์
 const $ = id => document.getElementById(id);
+const PG = window.KJFPager;
+const STEPS = ['ตะกร้า', 'ข้อมูลผู้ซื้อ', 'ชำระเงิน', 'รับไฟล์'];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let sysCar = null;
+
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const baht = n => { n = Number(n); const f = n % 1 ? 2 : 0; return n.toLocaleString('th-TH', { minimumFractionDigits: f, maximumFractionDigits: f }); };
 const LEVELS = { k: 'อนุบาล', p1: 'ป.1–3', p4: 'ป.4–6', m1: 'ม.1–3', m4: 'ม.4–6', all: 'ทุกระดับ' };
@@ -107,6 +112,12 @@ function svcCard(p) {
 
 // ---------- ตัวกรอง ----------
 const F = store.get('kjf-filter', { lv: '', subj: '', sort: 'pop' });
+// แบ่งหน้าให้ได้ 2 แถวเต็มตามจำนวนคอลัมน์ที่จอแสดงได้
+let matPage = 1, matKey = '', matShown = 0;
+function matSize() {
+  const cols = getComputedStyle($('matGrid')).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+  return cols >= 3 ? cols * 2 : cols === 2 ? 6 : 4;
+}
 let query = '';
 const match = p => !query || (p.name + ' ' + p.short + ' ' + p.subject + ' ' + p.levels.map(l => LEVELS[l]).join(' ') + ' ' + (p.details || []).join(' ')).toLowerCase().includes(query.toLowerCase());
 function renderAll() {
@@ -114,14 +125,22 @@ function renderAll() {
   if (F.sort === 'low') mats.sort((a, b) => minPrice(a) - minPrice(b));
   if (F.sort === 'high') mats.sort((a, b) => minPrice(b) - minPrice(a));
   if (F.sort === 'new') mats.sort((a, b) => (b.badge === 'ใหม่') - (a.badge === 'ใหม่'));
-  $('matGrid').innerHTML = mats.map(matCard).join('');
+  const key = JSON.stringify([query, F.lv, F.subj, F.sort]);
+  if (key !== matKey) { matKey = key; matPage = 1; }
+  const size = matSize(), pages = Math.max(1, Math.ceil(mats.length / size));
+  matPage = Math.min(Math.max(1, matPage), pages);
+  const from = (matPage - 1) * size, shown = mats.slice(from, from + size);
+  $('matGrid').innerHTML = shown.map(matCard).join('');
   $('matEmpty').hidden = mats.length > 0;
+  $('matPager').innerHTML = mats.length ? `${PG.pills({ page: matPage, pages, label: 'หน้ารายการสื่อการสอน' })}<p class="pg-info">แสดง ${from + 1}–${from + shown.length} จาก ${mats.length} รายการ</p>` : '';
+  matShown = from;
   const sys = P.filter(p => p.cat === 'system' && match(p));
   $('sysGrid').innerHTML = sys.length ? sys.map(sysCard).join('') : '<p class="empty">ไม่พบระบบที่ตรงกับการค้นหา</p>';
   const svc = P.filter(p => p.cat === 'service' && match(p));
   $('svcGrid').innerHTML = svc.length ? svc.map(svcCard).join('') : '<p class="empty">ไม่พบบริการที่ตรงกับการค้นหา</p>';
   $('levels').innerHTML = [['', 'ทุกระดับชั้น'], ...Object.entries(LEVELS).filter(([k]) => k !== 'all')].map(([k, v]) => `<button type="button" data-lv="${k}" aria-pressed="${F.lv === k}">${v}</button>`).join('');
   store.set('kjf-filter', F);
+  if (sysCar) sysCar.refresh();
 }
 const subjects = [...new Set(P.filter(p => p.cat === 'material').map(p => p.subject))];
 $('subj').innerHTML += subjects.map(s => `<option>${esc(s)}</option>`).join('');
@@ -129,6 +148,12 @@ $('subj').value = F.subj; $('sort').value = F.sort;
 $('subj').onchange = e => { F.subj = e.target.value; renderAll(); };
 $('sort').onchange = e => { F.sort = e.target.value; renderAll(); };
 $('clearF').onclick = () => { F.lv = ''; F.subj = ''; query = ''; $('q').value = ''; $('subj').value = ''; renderAll(); };
+PG.bind($('matPager'), n => {
+  matPage = n; renderAll();
+  if ($('materials').getBoundingClientRect().top < 0) $('materials').scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+});
+let lastSize = 0;
+addEventListener('resize', () => { const s = matSize(); if (lastSize && s !== lastSize) { matPage = Math.floor(matShown / s) + 1; renderAll(); } lastSize = s; });
 $('quick').innerHTML = ['ใบงาน', 'ข้อสอบ', 'สไลด์', 'ฟรี', 'ระบบ'].map(t => `<button type="button" data-q="${t}">${t}</button>`).join('');
 function doSearch(t) {
   query = t.trim(); renderAll();
@@ -159,12 +184,20 @@ function openProduct(id) {
   const plans = p.plans ? `<div class="plans" role="radiogroup" aria-label="เลือกแพ็กเกจ">${p.plans.map((pl, i) => `<label class="plan"><input type="radio" name="plan" id="plan-${i}" value="${i}" ${(cur ? cur.plan : 0) === i ? 'checked' : ''}><span><b>${esc(pl.n)}</b><span>${esc(pl.d)}</span></span><span class="pp">฿${baht(pl.p)}</span></label>`).join('')}</div>` : '';
   const isSvcQuote = p.priceFrom;
   const contact = S.lineUrl ? `<a class="outline" href="${esc(S.lineUrl)}" target="_blank" rel="noopener">คุยกับร้านทาง LINE</a>` : '';
-  $('pdBody').innerHTML = `<div class="pdgrid"><div><div class="cover">${cover(p)}</div>${p.cat === 'material' ? `<div class="thumbs" aria-label="ตัวอย่างหน้า">${[0, 1, 2].map(i => samplePage(p, i)).join('')}</div>` : ''}</div>
+  $('pdBody').innerHTML = `<div class="pdgrid"><div><div class="cover pdview" id="pdView" aria-live="polite">${cover(p)}</div>${p.cat === 'material' ? '<div class="pgwrap tight" id="pdPager"></div>' : ''}</div>
   <div><span class="meta">${esc(p.subject)} · ${p.levels.map(l => LEVELS[l]).join(', ')}</span><h3 id="pdName">${esc(p.name)}</h3><p style="margin-top:8px;color:var(--sub)">${esc(p.short)}</p>
   <dl class="specs"><dt>รูปแบบ</dt><dd>${esc(p.format)}</dd><dt>${p.cat === 'material' ? 'จำนวน' : 'ขอบเขต'}</dt><dd>${esc(p.pages)}</dd></dl>
   <b>${p.cat === 'material' ? 'ในชุดนี้มี' : 'ความสามารถ'}</b><ul>${p.details.map(d => `<li>${esc(d)}</li>`).join('')}</ul>
   ${plans}
   <div class="pdbuy">${plans ? '' : priceHTML(p)}${isSvcQuote ? '' : `<button type="button" class="primary" id="pdAdd">${cur ? 'อัปเดตตะกร้า' : (minPrice(p) === 0 ? 'รับฟรี' : 'ใส่ตะกร้า')}</button>`}${demoBtn(p)}${isSvcQuote ? contact || `<span class="hint">ติดต่อร้านเพื่อประเมินราคา${S.phone ? ' โทร ' + esc(S.phone) : ''}</span>` : ''}</div></div></div>`;
+  if ($('pdPager')) {
+    const labels = ['ปก', 'หน้า 1', 'หน้า 2', 'หน้า 3'];
+    const show = n => {
+      $('pdView').innerHTML = n === 1 ? cover(p) : `<div class="spage">${samplePage(p, n - 2)}<span>ตัวอย่างหน้า ${n - 1}</span></div>`;
+      $('pdPager').innerHTML = PG.track({ page: n, labels, label: 'ตัวอย่างหน้า' });
+    };
+    PG.bind($('pdPager'), show); show(1);
+  }
   const b = $('pdAdd');
   if (b) b.onclick = () => { const r = $('pdBody').querySelector('input[name=plan]:checked'); add(p.id, r ? +r.value : 0); $('pd').close(); };
   openDlg($('pd'));
@@ -178,7 +211,7 @@ addEventListener('hashchange', route);
 function renderCart() {
   const t = totals();
   if (!cart.length) { $('cartBody').innerHTML = `<div class="blank"><p>ยังไม่มีสินค้าในตะกร้า</p><button type="button" class="primary" data-close>เลือกสื่อการสอน</button></div>`; return; }
-  $('cartBody').innerHTML = `<div class="items">${cart.map(x => { const l = lineOf(x); return `<div class="it">${cover(l.p, false)}<div><b>${esc(l.name)}</b><small>${esc(l.p.format)}</small></div><div style="text-align:right"><b>${l.price ? '฿' + baht(l.price) : 'ฟรี'}</b><button type="button" class="rm" data-rm="${esc(x.id)}">ลบ</button></div></div>`; }).join('')}</div>
+  $('cartBody').innerHTML = `<div class="stepbar">${PG.steps({ current: 1, labels: STEPS })}</div><div class="items">${cart.map(x => { const l = lineOf(x); return `<div class="it">${cover(l.p, false)}<div><b>${esc(l.name)}</b><small>${esc(l.p.format)}</small></div><div style="text-align:right"><b>${l.price ? '฿' + baht(l.price) : 'ฟรี'}</b><button type="button" class="rm" data-rm="${esc(x.id)}">ลบ</button></div></div>`; }).join('')}</div>
   <div class="cfoot"><form class="coupon" id="cpForm"><label class="sr" for="cp">รหัสคูปอง</label><input id="cp" placeholder="รหัสคูปองส่วนลด" value="${esc(coupon)}" autocomplete="off"><button class="outline" type="submit">ใช้คูปอง</button></form>
   <div class="sumrow"><span>รวม ${cart.length} รายการ</span><span>฿${baht(t.sub)}</span></div>
   ${t.pct ? `<div class="sumrow disc"><span>คูปอง ${esc(coupon)} ลด ${t.pct}%</span><span>−฿${baht(t.disc)}</span></div>` : ''}
@@ -203,7 +236,7 @@ $('cartBtn').onclick = () => { renderCart(); openDlg($('cart')); };
 const buyer = store.get('kjf-buyer', {});
 ['Name', 'School', 'Email', 'Line', 'Phone'].forEach(k => { if (buyer[k]) $('b' + k).value = buyer[k]; });
 function sumHTML(t) { return `${cart.map(x => { const l = lineOf(x); return `<div class="sumrow"><span>${esc(l.name)}</span><span>${l.price ? '฿' + baht(l.price) : 'ฟรี'}</span></div>`; }).join('')}${t.pct ? `<div class="sumrow disc"><span>ส่วนลด ${t.pct}%</span><span>−฿${baht(t.disc)}</span></div>` : ''}<div class="sumrow tot"><span>ยอดชำระ</span><span>฿${baht(t.total)}</span></div>`; }
-function openCheckout() { $('cart').close(); const t = totals(); $('coSum').innerHTML = sumHTML(t); $('payBox').hidden = t.total <= 0; $('coBtn').disabled = false; payPick(); $('coHint').textContent = 'กรอกอีเมลหรือ LINE อย่างน้อยหนึ่งช่อง เพื่อรับไฟล์'; $('coHint').classList.remove('err'); openDlg($('co')); }
+function openCheckout() { $('cart').close(); const t = totals(); $('coSteps').innerHTML = PG.steps({ current: 2, labels: STEPS }); $('coSum').innerHTML = sumHTML(t); $('payBox').hidden = t.total <= 0; $('coBtn').disabled = false; payPick(); $('coHint').textContent = 'กรอกอีเมลหรือ LINE อย่างน้อยหนึ่งช่อง เพื่อรับไฟล์'; $('coHint').classList.remove('err'); openDlg($('co')); }
 function localStamp(d = new Date()) { const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
 function newOrderNo() { const d = new Date(), z = n => String(n).padStart(2, '0'); return 'KJF' + String(d.getFullYear() + 543).slice(2) + z(d.getMonth() + 1) + z(d.getDate()) + '-' + String(Math.floor(Math.random() * 9000) + 1000); }
 // ---------- ชำระเงิน: แอปธนาคาร (ตัดเงินอัตโนมัติ) / QR พร้อมเพย์ ----------
@@ -283,7 +316,7 @@ $('coForm').onsubmit = async e => {
 // โหมดทดลอง: จำลองหน้ายืนยันในแอปธนาคาร ไม่มีการตัดเงินจริง
 function showBankDemo(o) {
   const b = bankOf(o.bank);
-  $('doneBody').innerHTML = `<div class="paid"><div class="phone" style="--bk:${b.c};--bt:${b.t || '#fff'}"><div class="phead">${bankDot(b)}<b>${b.n}</b></div>
+  $('doneBody').innerHTML = `<div class="stepbar">${PG.steps({ current: 3, labels: STEPS })}</div><div class="paid"><div class="phone" style="--bk:${b.c};--bt:${b.t || '#fff'}"><div class="phead">${bankDot(b)}<b>${b.n}</b></div>
     <div class="pbody"><small>ชำระเงินให้</small><b>${esc(S.name)}</b><small>ยอดเงิน</small><div class="amt">฿${baht(o.total)}</div><small>อ้างอิง ${esc(o.no)}</small>
     <button type="button" class="pok" id="demoOk">ยืนยันการชำระ</button><button type="button" class="pno" id="demoNo">ยกเลิก</button></div></div>
     <div><span class="meta">โหมดทดลอง ไม่มีการตัดเงินจริง</span><div class="ono">ยืนยันในแอป${b.n}</div>
@@ -351,7 +384,8 @@ function showOrder(o, checking) {
       : 'สแกน QR ด้วยแอปธนาคาร แล้วส่งสลิปพร้อมเลขคำสั่งซื้อให้ร้าน' + (S.line ? ' ทาง LINE ' + esc(S.line) : ''));
   }
   const retry = !paid && !checking && o.pay === 'bank' && o.chargeId && bankMode === 'live' ? '<button type="button" class="outline" id="reCheck">ตรวจผลอีกครั้ง</button>' : '';
-  $('doneBody').innerHTML = `<div class="paid">${left}<div><span class="meta">เลขคำสั่งซื้อ · ${esc(o.status)}</span><div class="ono">${esc(o.no)}</div>
+  const got = (o.files || []).length > 0 || o.status === 'ส่งไฟล์แล้ว';
+  $('doneBody').innerHTML = `<div class="stepbar">${PG.steps({ current: paid || o.total <= 0 ? 4 : 3, labels: STEPS, done: got })}</div><div class="paid">${left}<div><span class="meta">เลขคำสั่งซื้อ · ${esc(o.status)}</span><div class="ono">${esc(o.no)}</div>
   <ul class="olist">${o.items.map(i => `<li><span>${esc(i.name)}</span><span>${i.price ? '฿' + baht(i.price) : 'ฟรี'}</span></li>`).join('')}${o.discount ? `<li><span>ส่วนลด</span><span>−฿${baht(o.discount)}</span></li>` : ''}<li><b>ยอดชำระ</b><b>฿${baht(o.total)}</b></li></ul>
   <p style="color:var(--sub)">${msg}</p>
   ${fileBtns(o)}
@@ -410,15 +444,20 @@ function copy(text) {
   const fallback = () => { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); try { document.execCommand('copy'); ok(); } catch { toast('คัดลอกไม่สำเร็จ'); } ta.remove(); };
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
 }
+let ordPage = 1;
+const ORD_SIZE = 4;
 function renderOrders(msg = '') {
-  const orders = store.get('kjf-orders', []);
+  const orders = store.get('kjf-orders', []), ordPages = Math.max(1, Math.ceil(orders.length / ORD_SIZE));
+  ordPage = Math.min(ordPage, ordPages);
+  const ordFrom = (ordPage - 1) * ORD_SIZE;
   const track = API ? `<form class="track" id="trackForm"><b>ติดตามคำสั่งซื้อ</b><span class="hint">ใช้ได้กับคำสั่งซื้อจากทุกเครื่อง</span>
     <div class="two"><label class="sr" for="tNo">เลขคำสั่งซื้อ</label><input id="tNo" placeholder="เลขคำสั่งซื้อ เช่น KJF690101-123456" autocomplete="off"><label class="sr" for="tContact">อีเมลหรือ LINE ที่ใช้สั่งซื้อ</label><input id="tContact" placeholder="อีเมลหรือ LINE ที่ใช้สั่งซื้อ"></div>
     <button class="outline" type="submit">ตรวจสถานะ</button>${msg}</form>` : '';
-  $('ordBody').innerHTML = track + (orders.length ? orders.map((o, i) => `<div class="ord"><header><b>${esc(o.no)}</b><small>${esc(o.at)} · <span class="st">${esc(o.status)}</span></small></header><span>${o.items.map(x => esc(x.name)).join(', ')}</span>
+  $('ordBody').innerHTML = track + (orders.length ? orders.slice(ordFrom, ordFrom + ORD_SIZE).map((o, j) => { const i = ordFrom + j; return `<div class="ord"><header><b>${esc(o.no)}</b><small>${esc(o.at)} · <span class="st">${esc(o.status)}</span></small></header><span>${o.items.map(x => esc(x.name)).join(', ')}</span>
     ${(o.files || []).length ? `<div class="files">${o.files.map(f => `<a class="mlink" href="${esc(f.link)}" target="_blank" rel="noopener">ดาวน์โหลด ${esc(f.name)}</a>`).join('')}</div>` : ''}
-    <div class="buy"><span class="price">฿${baht(o.total)}</span><span class="row">${API && o.synced !== false ? `<button type="button" class="ghost" data-sync="${i}">อัปเดตสถานะ</button>` : ''}<button type="button" class="add" data-ord="${i}">${o.total > 0 && !isPaid(o) ? 'ชำระเงิน' : 'ดูรายละเอียด'}</button></span></div></div>`).join('') + '<p class="hint" style="padding:0 18px 18px">รายการด้านบนเก็บไว้ในเบราว์เซอร์เครื่องนี้</p>'
+    <div class="buy"><span class="price">฿${baht(o.total)}</span><span class="row">${API && o.synced !== false ? `<button type="button" class="ghost" data-sync="${i}">อัปเดตสถานะ</button>` : ''}<button type="button" class="add" data-ord="${i}">${o.total > 0 && !isPaid(o) ? 'ชำระเงิน' : 'ดูรายละเอียด'}</button></span></div></div>`; }).join('') + `<div class="pgwrap" id="ordPager">${PG.bordered({ page: ordPage, pages: ordPages, label: 'หน้าคำสั่งซื้อ' })}</div>` + `<p class="hint" style="padding:0 18px 18px">เก็บไว้ในเบราว์เซอร์เครื่องนี้ ${orders.length} รายการ</p>`
     : '<div class="blank"><p>ยังไม่มีคำสั่งซื้อจากเครื่องนี้</p></div>');
+  if ($('ordPager')) PG.bind($('ordPager'), n => { ordPage = n; renderOrders(); $('ordPager').querySelector('[aria-current]')?.focus(); });
   $('ordBody').querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { $('orders').close(); showOrder(orders[+b.dataset.ord]); });
   $('ordBody').querySelectorAll('[data-sync]').forEach(b => b.onclick = async () => {
     const o = orders[+b.dataset.sync]; b.disabled = true; b.textContent = 'กำลังตรวจ...';
@@ -436,7 +475,7 @@ function renderOrders(msg = '') {
     } catch (err) { renderOrders(`<p class="hint err">${esc(err.message)}</p>`); }
   };
 }
-$('ordersBtn').onclick = () => { renderOrders(); openDlg($('orders')); };
+$('ordersBtn').onclick = () => { ordPage = 1; renderOrders(); openDlg($('orders')); };
 
 // ---------- ท้ายเว็บ ----------
 let tt;
@@ -589,7 +628,7 @@ function openPost(id) {
 }
 if (POSTS.length) {
   $('news').hidden = false;
-  $('newsList').innerHTML = POSTS.slice(0, 6).map(p => `<button type="button" class="ncard" data-post="${esc(p.id)}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : `<span class="nimg">${esc(p.tag || 'ข่าว')}</span>`}<span class="ntxt"><small>${esc(p.tag || 'ข่าว')} · ${esc(String(p.at || '').slice(0, 10))}</small><b>${esc(p.title)}</b><span>${esc(String(p.body || '').slice(0, 110))}${String(p.body || '').length > 110 ? '…' : ''}</span></span></button>`).join('');
+  $('newsList').innerHTML = POSTS.slice(0, 9).map(p => `<button type="button" class="ncard" data-post="${esc(p.id)}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : `<span class="nimg">${esc(p.tag || 'ข่าว')}</span>`}<span class="ntxt"><small>${esc(p.tag || 'ข่าว')} · ${esc(String(p.at || '').slice(0, 10))}</small><b>${esc(p.title)}</b><span>${esc(String(p.body || '').slice(0, 110))}${String(p.body || '').length > 110 ? '…' : ''}</span></span></button>`).join('');
   $('newsList').onclick = e => { const b = e.target.closest('[data-post]'); if (b) openPost(b.dataset.post); };
   const pin = POSTS.find(p => p.pinned);
   if (pin && store.get('kjf-annc-x', '') !== String(pin.id) + pin.title) {
@@ -601,4 +640,72 @@ if (POSTS.length) {
 }
 
 saveCart(); renderAll(); route();
+
+// ---------- ข่าว: สไลด์พร้อมแถบความคืบหน้า (Progress) ----------
+if (POSTS.length) PG.carousel($('newsList'), $('newsPager'), { style: 'progress', label: 'เลื่อนดูข่าว' });
+
+// ---------- ระบบโรงเรียน: Orbit Gallery + จุดบอกตำแหน่ง (Dots) ----------
+// การ์ดกลางเด่น การ์ดข้าง ๆ ย่อและจางลงตามระยะห่างจากกึ่งกลาง
+sysCar = PG.carousel($('sysGrid'), $('sysPager'), {
+  center: true, label: 'เลื่อนดูระบบโรงเรียน',
+  onMove(items, box) {
+    const mid = box.left + box.width / 2;
+    items.forEach(el => {
+      const r = el.getBoundingClientRect(), d = Math.min(1, Math.abs(r.left + r.width / 2 - mid) / r.width);
+      el.style.setProperty('--s', (1 - d * 0.1).toFixed(3));
+      el.style.setProperty('--o', (1 - d * 0.3).toFixed(3));
+      el.classList.toggle('focus', d < 0.3);
+    });
+  },
+});
+// เปิดหน้ามาแล้วให้การ์ดแรกอยู่กลาง
+requestAnimationFrame(() => sysCar.go(1));
+
+// ---------- แถบหมวดเลื่อนได้ (Marquee Rows) ----------
+{
+  const mats = P.filter(p => p.cat === 'material'), half = Math.ceil(mats.length / 2);
+  const chip = (p, dup) => `<button type="button" class="mq-chip" data-open="${esc(p.id)}"${dup ? ' tabindex="-1"' : ''}><i style="background:${esc(p.color || '#e6287a')}"></i>${esc(p.name)}</button>`;
+  const quick = [...new Set([...Object.values(LEVELS).filter(l => l !== 'ทุกระดับ'), ...P.filter(p => p.cat === 'material').map(p => p.subject)])];
+  const qchip = (t, dup) => `<button type="button" class="mq-chip q" data-q="${esc(t)}"${dup ? ' tabindex="-1"' : ''}>#${esc(t)}</button>`;
+  const row = (list, fn, rev) => list.length ? `<div class="mq-row${rev ? ' rev' : ''}"><div class="mq-track">${list.map(x => fn(x, false)).join('')}<span class="mq-dup" aria-hidden="true">${list.map(x => fn(x, true)).join('')}</span></div></div>` : '';
+  $('marquee').innerHTML = row(mats.slice(0, half), chip) + row(quick, qchip, true) + row(mats.slice(half), chip);
+  $('marqueeBox').hidden = !mats.length;
+}
+
+// ---------- จุดเด่นของร้าน (Bento Grid) ----------
+{
+  const mats = P.filter(p => p.cat === 'material'), sys = P.filter(p => p.cat === 'system'), free = P.filter(p => minPrice(p) === 0 && !p.priceFrom);
+  $('btPages').innerHTML = mats.slice(0, 3).map((p, i) => `<span style="--r:${(i - 1) * 7}deg">${samplePage(p, i % 3)}</span>`).join('');
+  const lvKeys = Object.keys(LEVELS).filter(k => k !== 'all'), used = lvKeys.filter(k => mats.some(p => p.levels.includes(k) || p.levels.includes('all')));
+  const L0 = used.length ? LEVELS[used[0]].split('–')[0] : '', L1 = used.length ? LEVELS[used.at(-1)].replace(/\d–(\d)$/, '$1') : '';
+  const lvText = !used.length ? '' : used.length === 1 ? LEVELS[used[0]] : L0 + '–' + L1;
+  $('btStats').innerHTML = [[mats.length, 'ชุดสื่อการสอน'], [sys.length, 'ระบบโรงเรียน'], [lvText, 'ระดับชั้น']].filter(x => x[0]).map(([n, l]) => `<div><b${typeof n === 'string' ? ' class="txt"' : ''}>${esc(n)}</b><span>${l}</span></div>`).join('');
+  if (bankMode === 'off') { $('btPayTitle').textContent = 'สแกน QR พร้อมเพย์ ยอดตรง'; $('btPayText').textContent = 'ใช้ได้กับทุกธนาคาร แนบสลิปในหน้าคำสั่งซื้อ ร้านยืนยันแล้วรับไฟล์ทันที'; $('btBanks').innerHTML = '<span class="qr">QR</span>'; }
+  else $('btBanks').innerHTML = BANKS.map(b => `<span style="background:${b.c};color:${b.t || '#fff'}" title="${esc(b.n)}">${esc(b.a)}</span>`).join('') + '<span class="qr">QR</span>';
+  if (free.length) $('btFree').textContent = free.length + ' ชุด';
+  else { const low = Math.min(...mats.map(minPrice).filter(n => n > 0)); const f = $('bento').querySelector('.bt-free'); if (isFinite(low)) { f.dataset.q = ''; f.removeAttribute('data-q'); f.onclick = () => { F.sort = 'low'; $('sort').value = 'low'; renderAll(); $('materials').scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth' }); }; $('btFree').textContent = '฿' + baht(low); f.querySelector('b').textContent = 'ราคาเริ่มต้น'; f.querySelector('.bt-s').textContent = 'เรียงราคาจากน้อยไปมาก'; } else f.hidden = true; }
+  const pin = POSTS.find(p => p.pinned) || POSTS[0];
+  if (pin) { const t = $('btPromo'); t.href = '#news'; t.querySelector('.bt-k').textContent = pin.tag || 'ข่าว'; t.querySelector('b').textContent = pin.title; t.querySelector('.bt-s').textContent = String(pin.body || '').slice(0, 90); t.onclick = e => { e.preventDefault(); openPost(pin.id); }; t.classList.add('hot'); }
+  if (S.hours) $('btHours').textContent = 'ผู้ช่วยตอบทันที แอดมินตอบ ' + S.hours;
+  $('btChat').onclick = () => openChat(true);
+}
+
+// ---------- ก่อน/หลังใช้ระบบ (Before/After) ----------
+{
+  const ba = $('baRange');
+  if (ba) {
+    const set = v => { $('ba').style.setProperty('--x', v + '%'); ba.setAttribute('aria-valuetext', v < 50 ? 'เห็นแบบเดิมมากกว่า' : 'เห็นแบบใช้ระบบมากกว่า'); };
+    ba.oninput = e => set(e.target.value); set(ba.value);
+    // ลากหรือแตะตรงไหนของภาพก็ได้ (ช่องเลื่อนยังใช้ปุ่มลูกศรบนแป้นพิมพ์ได้)
+    const box = $('ba');
+    const at = e => { const r = box.getBoundingClientRect(); ba.value = Math.round(Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100))); set(ba.value); };
+    box.addEventListener('pointerdown', e => { box.setPointerCapture(e.pointerId); box.classList.add('drag'); at(e); e.preventDefault(); ba.focus({ preventScroll: true }); });
+    box.addEventListener('pointermove', e => { if (box.classList.contains('drag')) at(e); });
+    const end = () => box.classList.remove('drag');
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    const coop = byId('coopone');
+    if (!coop) $('baBox').hidden = true;
+    else $('baCta').onclick = () => openProduct('coopone');
+  }
+}
 }
